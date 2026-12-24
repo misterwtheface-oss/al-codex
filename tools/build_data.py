@@ -53,6 +53,7 @@ data = {
     'slots': codex['slots'],
     'jewelryEffectSources': codex['jewelryEffectSources'],
     'calc': codex['calc'],
+    'selling': codex['selling'],
     'ev': codex['ev'],
     'ui': {k: sh.ver(v) for k, v in ui.items()},
 }

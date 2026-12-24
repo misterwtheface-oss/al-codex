@@ -1,4 +1,4 @@
-/* Lapidary Codex — phase 1 (D-016): Minerals (COD-1..5), Buying (BUY-1..3), Jewellery (JWL-1..3), Faceting (PRC-6).
+/* Lapidary Codex — phase 1 (D-016): Minerals (COD-1..5), Buying (BUY-1..3), Selling (SEL-1..3), Jewellery (JWL-1..3), Faceting (PRC-6).
    Data: window.AL from data/data.js (tools/build_data.py). Live math only in formulas.js (window.ALF). */
 (function () {
   "use strict";
@@ -7,7 +7,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const by = (arr, k) => Object.fromEntries(arr.map((x) => [x[k], x]));
   const MIN = by(D.minerals, "id"), ORE = by(D.ores, "id"), FAM = by(D.families, "id"), SELL = by(D.sellers, "id");
-  const EFF = by(D.effects, "attribute"), LIC = by(D.licences, "level");
+  const EFF = by(D.effects, "attribute"), LIC = by(D.licences, "level"), CUST = by(D.selling.customers, "id");
   const REF = D.refGem;
   // url() inside a custom property resolves against the stylesheet that uses it, so pass absolute URLs
   const abs = (p) => new URL(p, location.href).href;
@@ -125,7 +125,7 @@
     openCard(k, id);
   });
   function openCard(k, id) {
-    const make = { m: mineralCard, o: oreCard, s: sellerCard, e: effectCard }[k];
+    const make = { m: mineralCard, o: oreCard, s: sellerCard, e: effectCard, c: customerCard }[k];
     if (!make) return;
     const layer = make(id);
     if (layer) openOv(layer, `#/${k}/${encodeURIComponent(id)}`);
@@ -138,14 +138,14 @@
   function route() {
     const h = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
     const [a, b] = h.split(/\/(.*)/s);
-    if (["m", "o", "s", "e"].includes(a) && b) {
-      const base = a === "s" || a === "o" ? "buy" : a === "e" ? "jewellery" : "minerals";
+    if (["m", "o", "s", "e", "c"].includes(a) && b) {
+      const base = a === "s" || a === "o" ? "buy" : a === "e" ? "jewellery" : a === "c" ? "sell" : "minerals";
       history.replaceState(null, "", "#/" + base);
       setTab(base);
       openCard(a, b);
       return;
     }
-    setTab(["minerals", "buy", "jewellery", "cut"].includes(a) ? a : "minerals");
+    setTab(["minerals", "buy", "sell", "jewellery", "cut"].includes(a) ? a : "minerals");
   }
   function setTab(t) {
     if (t !== tab) scrollMem[tab] = scrollY;
@@ -157,7 +157,7 @@
   }
   function render() {
     $("#lic").textContent = licSummary();
-    main.innerHTML = (tab === "buy" ? viewBuy() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : viewMinerals())
+    main.innerHTML = (tab === "buy" ? viewBuy() : tab === "sell" ? viewSell() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : viewMinerals())
       + `<footer class="foot">Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables</footer>`;
   }
 
@@ -375,6 +375,85 @@
     return h || `<p>No seller at the licences you chose.</p>`;
   }
 
+  /* ---------------------------------------------------------------- Selling: commission customers (SEL-1..3, D-019) */
+  const TYPE = { Ore: "Ore", Gem: "Cut gem", Jewelry: "Jewellery" };
+  const bonus = (t) => "+" + t.shown + "%";
+  const lineOn = (l) => { for (let i = l.licences[0]; i <= l.licences[1]; i++) if (licOn(i)) return true; return false; };
+  const licSpan = ([lo, hi]) => licBadge(lo) + (hi >= D.licences.length ? (lo < hi ? ' <span class="dim small">and up</span>' : "") : hi > lo ? " – " + licBadge(hi) : "");
+  const plus = (f) => "+" + Math.round((f - 1) * 100) + "%";
+  function custSummary(c) {
+    // offers from every line open at the chosen licences, each line equally likely
+    const lines = c.lines.filter(lineOn);
+    if (!lines.length) return null;
+    const mix = new Map();
+    for (const l of lines) for (const t of l.tiers) {
+      const m = mix.get(t.factor) || { factor: t.factor, shown: t.shown, p: 0 };
+      m.p += t.p / lines.length;
+      mix.set(t.factor, m);
+    }
+    const all = [...mix.values()].sort((a, b) => b.factor - a.factor);
+    let acc = 0;
+    const mid = all.slice().reverse().find((t) => (acc += t.p) >= 0.5) || all[0];
+    return { c, lines, top: all[0], mid };
+  }
+  function viewSell() {
+    const rows = D.selling.customers.map(custSummary).filter(Boolean).sort((a, b) => b.mid.factor - a.mid.factor || b.top.factor - a.top.factor);
+    if (!rows.length) return `<p>No customer offers commissions at the licences you chose.</p>`;
+    const mmax = Math.max(...rows.map((r) => r.mid.shown)), tmax = Math.max(...rows.map((r) => r.top.shown));
+    const types = (r) => [...new Set(r.lines.map((l) => TYPE[l.type]))].join(", ");
+    let h = `<div class="win"><div class="title">Who pays the most</div><table class="kv"><tr><th>Customer</th><th class="n">Typical</th><th class="n">Best</th></tr>`
+      + rows.map((r) => `<tr><td><a class="link" href="#/c/${encodeURIComponent(r.c.id)}" data-open="c:${esc(r.c.id)}">${esc(r.c.name)}</a><div class="small dim">${esc(types(r))}</div></td>`
+        + `<td class="n">${bonus(r.mid)}${bar(r.mid.shown, mmax)}</td><td class="n">${bonus(r.top)}${bar(r.top.shown, tmax)}<div class="small dim">${pct(r.top.p)} of offers</div></td></tr>`).join("")
+      + `</table><p class="dim small">Bonus = the commission's price bonus as the game shows it. Typical = the middle offer. Open a customer for every bonus they can offer and how often.</p></div>`;
+    const conds = new Map();
+    for (const r of rows) for (const l of r.lines) for (const c of l.conditions) if (!conds.has(c.label)) conds.set(c.label, c.factor);
+    const cl = [...conds].sort((a, b) => b[1] - a[1]);
+    h += `<div class="win"><div class="title">What raises the bonus</div><table class="kv">`
+      + cl.map(([n, f]) => `<tr><td>${esc(n)}</td><td class="n ${f > 1 ? "" : "warn"}">${f > 1 ? plus(f) : "No bonus"}</td></tr>`).join("")
+      + `</table><p class="dim small">Each commission names one mineral, family or colour pair, then may add more conditions, up to 4 in all. The bonuses multiply, then the total multiplies the item's value. "No bonus" conditions only add work.</p>${evBox([D.selling.ev])}</div>`;
+    return h;
+  }
+  function asks(l) {
+    const parts = [], many = Object.keys(l.share).length > 1;
+    const sh = (k) => (many ? ` <span class="dim small">${pct(l.share[k])}</span>` : "");
+    if (l.share.Mineral_AnyOf != null && l.exact.length) parts.push(`${l.exact.length > 1 ? "One of " : ""}${l.exact.map(mlink).join(", ")}${sh("Mineral_AnyOf")}`);
+    if (l.share.Mineral_Type != null && l.families.length) parts.push(`Any ${l.families.map((f) => esc(FAM[f] ? FAM[f].name : f)).join(" or ")}${sh("Mineral_Type")}`);
+    if (l.share.Mineral_Color != null && l.colors.length) parts.push(`A colour pair from ${esc(l.colors.join(", "))}${sh("Mineral_Color")}`);
+    return parts.map((x) => `<div class="small">${x}</div>`).join("");
+  }
+  function customerCard(id) {
+    const c = CUST[id];
+    if (!c) return null;
+    const render = () => {
+      const on = c.lines.filter(lineOn), lines = on.length ? on : c.lines;
+      let h = on.length ? "" : `<p class="dim">No commissions from ${esc(c.name)} at the licences you chose; showing all.</p>`;
+      const groups = new Map();
+      for (const l of lines) {
+        const k = l.type + "|" + l.tiers.map((t) => t.factor + ":" + t.p).join(",");
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(l);
+      }
+      for (const g of groups.values()) {
+        const l0 = g[0], pmax = Math.max(...l0.tiers.map((t) => t.p));
+        const pays = l0.conditions.filter((x) => x.factor > 1), free = l0.conditions.filter((x) => x.factor <= 1);
+        h += `<div class="win"><div class="title">${esc(TYPE[l0.type])} commissions</div>`
+          + g.map((l) => `<div class="cline"><div>${licSpan(l.licences)}</div>${asks(l)}${l.scenario ? `<div class="small dim"><i>“${esc(l.scenario)}”</i></div>` : ""}</div>`).join("")
+          + `<table class="kv"><tr><th>Bonus</th><th class="n">Chance</th><th class="n">This or better</th></tr>`
+          + l0.tiers.map((t, i) => `<tr><td>${bonus(t)}${i === 0 ? ' <span class="dim small">best</span>' : t.factor === l0.median ? ' <span class="dim small">typical</span>' : ""}</td><td class="n">${pct(t.p)}${bar(t.p, pmax)}</td><td class="n">${pct(t.atLeast)}</td></tr>`).join("")
+          + `</table><p class="small">${pays.map((x) => `${esc(x.label)} ${plus(x.factor)}`).join(" · ")}`
+          + (free.length ? `<br><span class="warn">No bonus:</span> ${free.map((x) => esc(x.label)).join(", ")}` : "") + `</p>`
+          + (l0.multiplier !== 1 ? `<p class="small">${esc(c.name)} raises the bonus part by ×${l0.multiplier}.</p>` : "")
+          + `<table class="kv"><tr><td>Time to deliver</td><td class="n">${Array.isArray(l0.days) ? l0.days.join("–") : l0.days} days</td></tr>`
+          + (l0.reputation ? `<tr><td>Reputation on delivery</td><td class="n">${l0.reputation}</td></tr>` : "")
+          + (l0.deposit ? `<tr><td>Deposit</td><td class="n">${n0(l0.deposit)}</td></tr>` : "")
+          + (l0.failPenalty ? `<tr><td>Reputation lost if dropped</td><td class="n">${l0.failPenalty}</td></tr>` : "")
+          + `</table></div>`;
+      }
+      return h + `<p class="dim small">This or better = how often an offer from this line is at least that bonus. Pay = item value × (1 + bonus), then your sell bonuses.</p>${evBox([D.selling.ev])}`;
+    };
+    return { title: esc(c.name), render };
+  }
+
   /* ---------------------------------------------------------------- Jewellery (JWL-1..3) */
   const jSteps = (() => {
     // Jewellery Attribute Effects from the enabled talents, cumulative in tree order (stackable bonuses add, 04 stacking)
@@ -578,6 +657,7 @@
     for (const m of D.minerals) if (m.name.toLowerCase().includes(t)) out.push({ k: "m", id: m.id, n: m.name, s: ROLE[m.role] + " · " + FAM[m.family].name });
     for (const e of D.effects) if (e.name.toLowerCase().includes(t) || e.gems.some((g) => mname(g.id).toLowerCase().includes(t))) out.push({ k: "e", id: e.attribute, n: e.name, s: "Jewellery effect · " + e.gems.slice(0, 3).map((g) => mname(g.id)).join(", ") });
     for (const s of D.sellers) if (s.name.toLowerCase().includes(t)) out.push({ k: "s", id: s.id, n: s.name, s: "Seller" });
+    for (const c of D.selling.customers) if (c.name.toLowerCase().includes(t)) out.push({ k: "c", id: c.id, n: c.name, s: "Commission customer" });
     for (const o of D.ores) if (o.name.toLowerCase().includes(t)) out.push({ k: "o", id: o.id, n: o.name, s: "Stone · " + sellersOf(o).join(", ") });
     return out.slice(0, 60);
   }
