@@ -90,6 +90,8 @@ table.kv td.n { text-align: right; white-space: nowrap; }
 table.kv th { text-align: left; font-weight: 600; font-size: 12px; color: var(--al-copper); padding: 4px; border-bottom: 1px solid var(--al-copper-dim); }
 table.kv th.n { text-align: right; }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+table.kv tr.on td { background: var(--al-raised); } table.kv tr.on td:first-child { color: var(--al-hi); box-shadow: inset 2px 0 0 var(--al-copper); }
+.ctl label:has(input[type=number]) { flex: 1 1 110px; }
 
 .notes { list-style: none; margin: 0; padding: 0; }
 .notes li { padding: 6px 8px 6px 22px; position: relative; color: var(--al-parch); }

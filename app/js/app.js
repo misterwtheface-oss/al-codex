@@ -1,4 +1,4 @@
-/* Lapidary Codex — phase 1 (D-016): Minerals (COD-1..5), Buying (BUY-1..3), Jewellery (JWL-1..3).
+/* Lapidary Codex — phase 1 (D-016): Minerals (COD-1..5), Buying (BUY-1..3), Jewellery (JWL-1..3), Faceting (PRC-6).
    Data: window.AL from data/data.js (tools/build_data.py). Live math only in formulas.js (window.ALF). */
 (function () {
   "use strict";
@@ -19,9 +19,10 @@
   /* ---------------------------------------------------------------- state (BUY-3 licences, loadout) */
   const KEY = "al-codex-v1";
   const blankSlots = () => D.slots.map(() => ({ gem: "", power: REF.power }));
-  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", buyMode: "mineral", buyMineral: "", jwMode: "effects", slots: blankSlots(), J: 1 };
+  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", buyMode: "mineral", buyMineral: "", jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* fresh */ }
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
+  st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } };
   const licOn = (l) => l == null || !!st.lic[l - 1];
 
@@ -144,7 +145,7 @@
       openCard(a, b);
       return;
     }
-    setTab(["minerals", "buy", "jewellery"].includes(a) ? a : "minerals");
+    setTab(["minerals", "buy", "jewellery", "cut"].includes(a) ? a : "minerals");
   }
   function setTab(t) {
     if (t !== tab) scrollMem[tab] = scrollY;
@@ -156,7 +157,7 @@
   }
   function render() {
     $("#lic").textContent = licSummary();
-    main.innerHTML = (tab === "buy" ? viewBuy() : tab === "jewellery" ? viewJewellery() : viewMinerals())
+    main.innerHTML = (tab === "buy" ? viewBuy() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : viewMinerals())
       + `<footer class="foot">Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables</footer>`;
   }
 
@@ -455,9 +456,80 @@
       + evBox([D.ev.refgem, D.ev.worn, D.ev.stack]) + `</details>`;
   }
 
+  /* ---------------------------------------------------------------- Faceting: cut or sell rough (PRC-6) */
+  const C = D.calc, QUAL = by(C.qualities, "id"), CUT = by(C.cuts, "id");
+  const fcGems = D.minerals.filter((m) => m.facetable && m.price > 0).sort((a, b) => a.name.localeCompare(b.name));
+  const cutOpen = (c) => !c.licence || licOn(c.licence);
+  function fcInputs() {
+    const f = st.fc, m = MIN[f.mineral] || fcGems[0], q = QUAL[f.quality] || QUAL.Fine;
+    const stone = { weight: Math.max(0, +f.weight || 0), price: m.price, purity: Math.min(1, Math.max(0, (+f.purity || 0) / 100)),
+      damage: Math.min(1, Math.max(0, (+f.damage || 0) / 100)), trade: q.trade, power: q.power, quickened: Math.max(0, (+f.quick || 0) / 100) };
+    return { m, q, stone, keep: Math.min(1, Math.max(0, (+f.keep || 0) / 100)), score: Math.max(0, +f.score || 0) };
+  }
+  function cutRow(x, c) {
+    const full = F.gem(C, Object.assign({}, x.stone, { addend: c.addend, score: x.score }));
+    const g = F.gem(C, Object.assign({}, x.stone, { weight: x.stone.weight * x.keep, addend: c.addend, score: x.score }));
+    return { c, g, be: F.breakEvenKeep(C, x.rough, full.price) };
+  }
+  function viewCut() {
+    const f = st.fc;
+    const num = (k, label, step) => `<label>${label}<input type="number" inputmode="decimal" min="0" step="${step}" value="${esc(f[k])}" data-fc="${k}"></label>`;
+    const sel = (k, label, opts) => `<label>${label}<select data-fc="${k}">${opts}</select></label>`;
+    const mOpts = fcGems.map((m) => `<option value="${esc(m.id)}"${m.id === (f.mineral || fcGems[0].id) ? " selected" : ""}>${esc(m.name)}</option>`).join("");
+    const qOpts = C.qualities.map((q) => `<option value="${q.id}"${q.id === f.quality ? " selected" : ""}>${esc(q.name)}</option>`).join("");
+    const cOpts = C.cuts.map((c) => `<option value="${esc(c.id)}"${c.id === f.cut ? " selected" : ""}>${esc(c.name)} +${Math.round(c.addend * 100)}%${cutOpen(c) ? "" : " · " + (licShort(c.licence) || "locked")}</option>`).join("");
+    return `<div class="win"><div class="title">The stone</div><div class="ctl">${sel("mineral", "Mineral", mOpts)}${sel("quality", "Quality", qOpts)}</div>`
+      + `<div class="ctl">${num("weight", "Weight (g)", 1)}${num("damage", "Breakage %", 0.5)}${num("purity", "Purity %", 0.5)}${num("quick", "Quickening %", 1)}</div></div>`
+      + `<div class="win"><div class="title">The cut</div><div class="ctl">${sel("cut", "Cut", cOpts)}</div>`
+      + `<div class="ctl">${num("score", "Expected cut score", 1)}${num("keep", "Weight kept %", 1)}</div></div>`
+      + `<div id="fc-out">${fcOut()}</div>` + fcExplainer();
+  }
+  function fcOut() {
+    const x = fcInputs(), f = st.fc, k = C.gem;
+    x.rough = F.oreValue(C, x.stone);
+    const pick = cutRow(x, CUT[f.cut] || CUT[REF.cut]);
+    const gain = pick.g.price - x.rough, cut = gain > 0;
+    const warn = [];
+    if (x.stone.weight < k.MinFacetVoxelNum || x.stone.weight > k.MaxFacetVoxelNum) warn.push(`The faceting table takes stones of ${k.MinFacetVoxelNum}–${k.MaxFacetVoxelNum} g.`);
+    if (1 - x.stone.purity > k.MaxFacetImpurityRate) warn.push(`Too impure to facet: the table allows at most ${pct(k.MaxFacetImpurityRate)} impurity.`);
+    if (!cutOpen(pick.c)) warn.push(`${esc(pick.c.name)} is not open at your licences.`);
+    const max = Math.max(x.rough, pick.g.price);
+    let h = `<div class="win"><div class="title">Verdict</div>`
+      + (warn.length ? `<p class="bad small">${warn.join(" ")}</p>` : "")
+      + `<table class="kv"><tr><td>Sell rough</td><td class="n">${n0(x.rough)}${bar(x.rough, max)}</td></tr>`
+      + `<tr><td>Cut and sell<div class="small dim">${esc(pick.c.name)}, grade ${F.rank(C.scoreToRank, x.score)}, ${trim(x.keep * x.stone.weight, 1)} g kept, gem power ${trim(pick.g.power, 2)}</div></td><td class="n">${n0(pick.g.price)}${bar(pick.g.price, max)}</td></tr></table>`
+      + `<p class="${cut ? "ok" : "bad"}"><b>${cut ? "Facet it" : "Sell it rough"}</b>: ${cut ? "+" : "−"}${n0(Math.abs(gain))}${x.rough > 0 ? ` (×${trim(pick.g.price / x.rough, 2)})` : ""}</p>`
+      + `<p class="small">Cutting pays when the cut keeps at least <b>${pick.be > 1 ? "more than the whole stone" : pct(pick.be)}</b> of the weight.</p>`
+      + `<p class="dim small">Weight kept depends on the stone's shape; the game only knows it after cutting ${est("Your input, not a game value")}. Before sell bonuses and customer preference; cut-away fragments go back to storage.</p></div>`;
+    // cuts differ only by their price bonus here, so one row per bonus (A-lean-selection)
+    const groups = {};
+    for (const c of C.cuts.filter(cutOpen)) (groups[c.addend] = groups[c.addend] || []).push(c);
+    const rows = Object.values(groups).map((cs) => Object.assign(cutRow(x, cs[0]), { cs })).sort((a, b) => b.g.price - a.g.price);
+    const top = Math.max(0, ...rows.map((r) => r.g.price));
+    h += `<div class="win"><div class="title">Cuts open to you</div><table class="kv"><tr><th>Price bonus</th><th class="n">Price</th><th class="n">Break-even</th></tr>`
+      + rows.map((r) => `<tr${r.cs.some((c) => c.id === pick.c.id) ? ' class="on"' : ""}><td>+${Math.round(r.c.addend * 100)}%<div class="small dim">${r.cs.map((c) => esc(c.name.replace(/ Cut$/, ""))).join(", ")}</div></td><td class="n ${r.g.price > x.rough ? "ok" : "bad"}">${n0(r.g.price)}${bar(r.g.price, top)}</td><td class="n">${r.be > 1 ? "never" : pct(r.be)}</td></tr>`).join("")
+      + `</table><p class="dim small">Same score and weight kept for every cut. Break-even = least weight kept for the cut to beat the rough sale.</p></div>`;
+    return h;
+  }
+  function fcExplainer() {
+    return `<details class="ex"><summary>How rough and cut prices work</summary>`
+      + `<p><b>Rough</b> = weight^1.3 × mineral price × purity³ × breakage factor × quality (Crude 0.8, Ordinary 1, Fine 1.3, Superb 1.8, Perfect 2.5, Exquisite 6) × (1 + quickening). The <b>breakage factor</b> is harsh: (1 − b)³ + 0.2 × (1 − 3.33 b)², at least 0.3, so an unbroken stone gets ×1.2 and 20 % breakage only ×0.53.</p>`
+      + `<p><b>Cut</b> = weight kept^1.3 × mineral price × 2 × purity³ × (1 − breakage)^0.7 × (1 + cut bonus) × quality × (1 + quickening) × <b>score curve</b> (score 70 → ×1, 90 → ×1.27, 100 → ×1.39, 150+ → ×2; below 70 it falls to ×0.1 at 0).</p>`
+      + `<p>Cutting forgives breakage far more than the rough sale does, so broken stones gain most from faceting. Price grows as weight^1.3, so keeping half the weight leaves about 40 % of the base value.</p>`
+      + evBox([C.ev]) + `</details>`;
+  }
+
   /* ---------------------------------------------------------------- events */
+  main.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.dataset.fc == null || t.tagName === "SELECT") return;
+    st.fc[t.dataset.fc] = t.value; persist();
+    $("#fc-out").innerHTML = fcOut();
+  });
+
   main.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.dataset.fc != null) { st.fc[t.dataset.fc] = t.value; persist(); $("#fc-out").innerHTML = fcOut(); return; }
     if (t.dataset.set) { st[t.dataset.set] = t.dataset.set === "J" ? +t.value : t.value; persist(); render(); return; }
     if (t.dataset.slot != null) { st.slots[+t.dataset.slot].gem = t.value; persist(); render(); return; }
     if (t.dataset.power != null) { st.slots[+t.dataset.power].power = Math.max(0, +t.value || 0); persist(); render(); }

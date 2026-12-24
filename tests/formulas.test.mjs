@@ -35,5 +35,28 @@ near("allure 100", F.allure(100), 8, 0);
 near("allure 1000", F.allure(1000), 29, 0);
 near("allure 10000", F.allure(10000), 55, 0);
 
+// PRC-6 facet decision: constants as the extract ships them
+const C = {
+  ore: { OreValueGrowthFactor: 1.3, OreValuePurityExponent: 3, OreValueDamageExponent: 3, OreValueCorruptedExponent: 0.7, OreValueAnomalyVariantAddendFactor: 1 },
+  gem: { GemValueGrowthFactor: 1.3, GemValuePurityExponent: 3, GemValueDamageExponent: 0.7, GemValueFactor: 2, GemValueAnomalyVariantAddendFactor: 1, GemPowerGlobalFactor: 0.04 },
+  scoreCurve: [{ score: 0, mult: 0.1, interp: "RCIM_Linear", arriveTangent: 0, leaveTangent: 0 },
+    { score: 70, mult: 1, interp: "RCIM_Cubic", arriveTangent: 0.0147631625, leaveTangent: 0.0147631625 },
+    { score: 150.1, mult: 2, interp: "RCIM_Linear", arriveTangent: 0.014372076, leaveTangent: 0 }],
+};
+// 02 score curve samples: 35 -> 0.55, 90 -> 1.27, 100 -> 1.39, 130 -> 1.74
+near("curve 35", F.curve(C.scoreCurve, 35), 0.55, 0.005);
+near("curve 90", F.curve(C.scoreCurve, 90), 1.268, 0.005);
+near("curve 100", F.curve(C.scoreCurve, 100), 1.39, 0.005);
+near("curve 130", F.curve(C.scoreCurve, 130), 1.74, 0.005);
+near("curve 200 flat", F.curve(C.scoreCurve, 200), 2);
+// 01 ore worked example: 1,000 voxels Garnet (2.0) in 1,200, 10 % damage, Fine -> 9,775; undamaged factor 1.2
+near("ore Garnet", F.oreValue(C, { weight: 1000, price: 2, purity: 1000 / 1200, damage: 0.1, trade: 1.3 }), 9775, 1);
+near("ore undamaged x1.2", F.oreValue(C, { weight: 10, price: 1, purity: 1, damage: 0, trade: 1 }) / Math.pow(10, 1.3), 1.2);
+// 02 gem worked example: 60 g Rutile (1.3), 0.98, 5 %, Table Cut +0.3, Fine, score 90 -> ~1,037, power ~3.95
+const g = F.gem(C, { weight: 60, price: 1.3, purity: 0.98, damage: 0.05, trade: 1.3, power: 1.1, addend: 0.3, score: 90 });
+near("gem Rutile price", g.price, 1037, 3);
+near("gem Rutile power", g.power, 3.95, 0.01);
+near("break-even keep", F.breakEvenKeep(C, g.price / Math.pow(2, 1.3), g.price), 0.5);
+
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);
