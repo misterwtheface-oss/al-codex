@@ -1,0 +1,91 @@
+# Inactive copy: move to .github/workflows/ at the Cloudflare step (needs a gh token with the workflow scope + repo secrets).
+# Push to main -> https://lapidary.misterwtheface.com (Cloudflare Pages project al-codex; D-003, A-subdomain).
+name: deploy-site
+# Parked until the Cloudflare step (subdomain, analytics): manual only. Live now via GitHub Pages from main (root).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+env:
+  PAGES_PROJECT: al-codex
+  SITE_DOMAIN: lapidary.misterwtheface.com
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cloudflare keys present
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not set"; exit 1
+          fi
+
+      - uses: actions/checkout@v7
+      - name: formula tests
+        run: node tests/formulas.test.mjs
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: stage the served files
+        run: node tools/stage-site.mjs _site
+
+      - name: pages project (create once)
+        run: |
+          if ! npx -y wrangler pages project list | grep -qE "(^|[[:space:]])${PAGES_PROJECT}([[:space:]]|$)"; then
+            npx -y wrangler pages project create "$PAGES_PROJECT" --production-branch main
+          fi
+
+      - name: site
+        run: >
+          npx -y wrangler pages deploy _site
+          --project-name "$PAGES_PROJECT" --branch main
+          --commit-hash "$GITHUB_SHA" --commit-message "$GITHUB_REF_NAME"
+
+      - name: custom domain (attach once)
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT/domains"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          if curl -fsS -H "$auth" "$api" | jq -e --arg d "$SITE_DOMAIN" '.result[] | select(.name == $d)' >/dev/null; then
+            echo "$SITE_DOMAIN already attached"; exit 0
+          fi
+          res=$(curl -sS -X POST -H "$auth" -H "Content-Type: application/json" --data "{\"name\":\"$SITE_DOMAIN\"}" "$api")
+          echo "$res" | jq '{success, errors}'
+          echo "$res" | jq -e '.success' >/dev/null || echo "::warning::could not attach $SITE_DOMAIN (token needs Pages edit; attach it in the dashboard instead)"
+
+      - name: DNS record for the domain (create once; attaching via the API does not add it)
+        run: |
+          cf="https://api.cloudflare.com/client/v4"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          zone=$(curl -fsS -H "$auth" "$cf/zones?name=${SITE_DOMAIN#*.}" | jq -r '.result[0].id // empty')
+          if [ -z "$zone" ]; then echo "::warning::zone ${SITE_DOMAIN#*.} not visible to the token (needs Zone DNS edit)"; exit 0; fi
+          if curl -fsS -H "$auth" "$cf/zones/$zone/dns_records?name=$SITE_DOMAIN" | jq -e '.result | length > 0' >/dev/null; then
+            echo "DNS record for $SITE_DOMAIN exists"; exit 0
+          fi
+          res=$(curl -sS -X POST -H "$auth" -H "Content-Type: application/json" \
+            --data "{\"type\":\"CNAME\",\"name\":\"$SITE_DOMAIN\",\"content\":\"$PAGES_PROJECT.pages.dev\",\"proxied\":true}" \
+            "$cf/zones/$zone/dns_records")
+          echo "$res" | jq '{success, errors}'
+          echo "$res" | jq -e '.success' >/dev/null || echo "::warning::could not create the DNS record for $SITE_DOMAIN"
+
+      - name: smoke check
+        run: |
+          for url in "https://$PAGES_PROJECT.pages.dev/" "https://$SITE_DOMAIN/"; do
+            ok=""
+            for i in $(seq 1 12); do
+              if curl -fsS "$url" | grep -q '<title>Lapidary Codex</title>'; then ok=1; break; fi
+              sleep 10
+            done
+            if [ -n "$ok" ]; then echo "live at $url"; echo "Live: $url" >> "$GITHUB_STEP_SUMMARY"
+            elif [ "$url" = "https://$SITE_DOMAIN/" ]; then echo "::warning::$url not serving yet (domain or certificate still pending)"
+            else echo "$url did not serve the app" >&2; exit 1; fi
+          done

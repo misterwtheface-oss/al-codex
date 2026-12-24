@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lapidary Codex</title>
+<meta name="description" content="Reference codex for Abyssal Lapidary: every mineral with safe tool settings, best waste rock, jewellery effects and where to buy it, from the game's own data.">
+<meta name="theme-color" content="#151515">
+<link rel="stylesheet" href="app/css/al.css?v=f1081998">
+</head>
+<body>
+<header id="top">
+  <a href="#/minerals" class="brand"><span>Lapidary</span> Codex</a>
+  <button id="lic" class="btn lic" type="button" aria-haspopup="dialog">Choose licences</button>
+  <label class="search"><span class="sr">Search</span><input id="q" type="search" placeholder="Search minerals, sellers, effects" autocomplete="off" enterkeyhint="search"></label>
+</header>
+<nav id="tabs" aria-label="Sections">
+  <a href="#/minerals" data-tab="minerals">Minerals</a>
+  <a href="#/buy" data-tab="buy">Buying</a>
+  <a href="#/jewellery" data-tab="jewellery">Jewellery</a>
+</nav>
+<main id="main"></main>
+<div id="overlay-root" class="hidden" aria-hidden="true"></div>
+<script src="data/data.js?v=5c53f5ae"></script>
+<script src="app/js/formulas.js?v=8dc4f641"></script>
+<script src="app/js/app.js?v=e4b96bbc"></script>
+</body>
+</html>
