@@ -34,7 +34,7 @@ for l in codex['licences']:
 
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',
-          'firstLicence', 'firstChance', 'bestChance', 'notes', 'valueRank')
+          'firstLicence', 'firstChance', 'bestChance', 'notes', 'valueRank', 'shade', 'band', 'torchHex', 'torchVisible')
 minerals = [{k: m[k] for k in KEEP_M if k in m} for m in codex['minerals']]
 used_ores = {s['ore'] for m in minerals for s in m['sources']}
 ores = codex['ores']
