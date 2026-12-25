@@ -57,13 +57,9 @@
   const gemTag = (id) => (MIN[id] ? `${gi(MIN[id], "in")}${esc(MIN[id].name)}` : esc(id));
   const mlink = (id) => (MIN[id] ? `<a class="link" href="#/m/${encodeURIComponent(id)}" data-open="m:${esc(id)}">${esc(MIN[id].name)}</a>` : esc(id));
   const olink = (id) => `<a class="link" href="#/o/${encodeURIComponent(id)}" data-open="o:${esc(id)}">${esc(ORE[id].name)}</a>`;
-  /* est. tag on a number resting on a likely reading; off inside Buying, which carries one page disclaimer instead (D-025) */
-  let quietEst = false;
-  const est = (title) => (quietEst ? "" : `<span class="est" title="${esc(title || "Rests on a likely code reading")}">est.</span>`);
   /* gem size inside a stone (BUY-4, D-021): typical piece weight and its rough value (Common, clean, unquickened) */
   const pieceVal = (id, w) => (MIN[id] && w ? F.oreValue(D.calc, { weight: w, price: MIN[id].price, purity: 1, damage: 0, trade: 1, corrupted: 0, quickened: 0 }) : 0);
-  const sizeEstMark = (x) => (x && x.sizeEst ? est("Rock layer: volume estimated from the layer's radius; the noise that shapes it is not decoded") : "");
-  const pieceTxt = (x) => (x && x.avgPiece ? `${n0(x.avgPiece)} g${sizeEstMark(x)}` : "–");
+  const pieceTxt = (x) => (x && x.avgPiece ? `${n0(x.avgPiece)} g` : "–");
   /* ranges (BUY-5): placed gems carry decoded min / max; rock layers stay one estimate */
   const rangeTxt = (x) => (!x || !x.avgPiece ? "–" : x.sizeEst || x.minPiece == null || x.minPiece === x.maxPiece ? pieceTxt(x)
     : `${n0(x.avgPiece)} g<div class="small dim">${n0(x.minPiece)}–${n0(x.maxPiece)}</div>`);
@@ -179,7 +175,7 @@
   function render() {
     $("#lic").textContent = licSummary();
     main.innerHTML = (tab === "buy" ? viewBuy() : tab === "sell" ? viewSell() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : viewMinerals())
-      + `<footer class="foot">Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables</footer>`;
+      + `<footer class="foot">Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables.<br>Estimates: stone size, crystal sizes in rock layers, and the stone cost and contents values built on them use the stone's base radius, as the code that shapes each stone is not decoded yet. Contents assume average sizes and quality, gems sold uncut and clean. Shop Allure rests on a likely reading of its formula.</footer>`;
   }
 
   /* ---------------------------------------------------------------- Minerals (COD-1) */
@@ -245,7 +241,7 @@
       }
       if (m.refGem) {
         h += `<div class="win"><div class="title">On display</div><table class="kv"><tr><td>Reference gem value</td><td class="n">${n0(m.refGem.value)}</td></tr>`
-          + `<tr><td>Shop Allure on display</td><td class="n">${m.refGem.allure}${est("Allure = round(12 × ln(1 + value / 100)); the ln reading is likely")}</td></tr>`
+          + `<tr><td>Shop Allure on display</td><td class="n">${m.refGem.allure}</td></tr>`
           + `<tr><td>Price rank among gems</td><td class="n">${m.valueRank} of ${D.minerals.filter((x) => x.role === "gem").length}</td></tr></table>`
           + `<p class="dim small">Reference gem: ${REF.weight} g kept, purity ${REF.purity}, ${pct(REF.damage)} broken, ${REF.quality}, ${esc(REF.cutName)}, score ${REF.score}. Value grows with weight^1.3.</p>${evBox([m.refGem.ev])}</div>`;
       }
@@ -306,13 +302,13 @@
     const o = ORE[id];
     if (!o) return null;
     const render = () => {
-      const gems = o.minerals.filter((x) => x.layer === "gem").sort((a, b) => b.chance - a.chance);
+      const gems = o.minerals.filter((x) => x.layer === "gem").sort((a, b) => b.chance - a.chance || pieceVal(b.id, b.avgPiece) - pieceVal(a.id, a.avgPiece));
       const hosts = o.minerals.filter((x) => x.layer === "host").sort((a, b) => b.chance - a.chance);
       const gmax = Math.max(0, ...gems.map((g) => g.chance));
       let h = o.nameBuilt ? `<p class="dim small">The game has no English name for this stone; the name is built from its main gem. Game name: ${esc(o.nameSource)}</p>` : "";
       const S = o.stone;
       h += `<div class="win"><div class="title">Stone</div><table class="kv">`
-        + (S && S.rockEst ? `<tr><td>Stone body</td><td class="n">≈ ${n0(S.rockEst)} g${est("Volume of the rock's base radius. The surface noise that gives each stone its shape is not decoded yet, so there is no min / max")}</td></tr>` : "")
+        + (S && S.rockEst ? `<tr><td>Stone body</td><td class="n">≈ ${n0(S.rockEst)} g</td></tr>` : "")
         + (S && S.placedMax ? `<tr><td>Placed gems, all together</td><td class="n">${n0(S.placedAvg)} g<div class="small dim">${n0(S.placedMin)}–${n0(S.placedMax)}</div></td></tr>` : "")
         + `<tr><td>Relic chance</td><td class="n">${pct(o.relicChance)}</td></tr><tr><td>Quickening chance</td><td class="n">${pct(o.quickeningChance)}</td></tr>`
         + (o.corruptionChance ? `<tr><td>Corruption chance</td><td class="n">${pct(o.corruptionChance)}</td></tr>` : "")
@@ -360,8 +356,8 @@
       .sort((p, q) => q.g.chance - p.g.chance || q.v - p.v);
     const glowHosts = o.minerals.filter((g) => g.layer === "host" && MIN[g.id] && MIN[g.id].torchVisible);
     const vmax = Math.max(0, ...gems.map((r) => r.v));
-    const cost = a && a.costAvg != null ? `${n0(a.costAvg)}<div class="small dim">${n0(a.costMin)}–${n0(a.costMax)}${est("Stone size is the body estimate (surface noise not decoded); top of the range includes the +20% a visible quality gem adds")}</div>` : "–";
-    const val = a && a.valueAvg ? `${n0(a.valueAvg)}${est("Average pieces and sizes, quality odds at this licence, each gem sold uncut, clean")}` : "–";
+    const cost = a && a.costAvg != null ? `${n0(a.costAvg)}<div class="small dim">${n0(a.costMin)}–${n0(a.costMax)}</div>` : "–";
+    const val = a && a.valueAvg ? `${n0(a.valueAvg)}` : "–";
     return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}</div>`
       + `<table class="kv"><tr><td>Cost to buy</td><td class="n">${cost}</td></tr><tr><td>Average contents</td><td class="n">${val}</td></tr></table>`
       + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr><td>${gi(MIN[g.id], "in")}${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">No gems</td></tr>`}</table>`
@@ -401,11 +397,7 @@
   /* ---------------------------------------------------------------- Buying (BUY-1..3) */
   function viewBuy() {
     const sw = `<div class="ctl"><div class="switch">${[["mineral", "By mineral"], ["seller", "By seller"]].map(([k, n]) => `<button data-buymode="${k}" class="${st.buyMode === k ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
-    quietEst = true;
-    try {
-      return sw + (st.buyMode === "seller" ? buyBySeller() : buyByMineral())
-        + `<p class="dim small">Estimates: stone size, crystal sizes in rock layers, and the cost and contents values built on them come from the stone's base radius, because the game code that shapes each stone is not decoded yet. Contents values assume average sizes and quality, gems sold uncut and clean.</p>`;
-    } finally { quietEst = false; }
+    return sw + (st.buyMode === "seller" ? buyBySeller() : buyByMineral());
   }
   function buyByMineral() {
     const sel = D.minerals.filter((m) => m.sources.length);
@@ -704,7 +696,7 @@
       + `<tr><td>Cut and sell<div class="small dim">${esc(pick.c.name)}, grade ${F.rank(C.scoreToRank, x.score)}, ${trim(x.keep * x.stone.weight, 1)} g kept, gem power ${trim(pick.g.power, 2)}</div></td><td class="n">${n0(pick.g.price)}${bar(pick.g.price, max)}</td></tr></table>`
       + `<p class="${cut ? "ok" : "bad"}"><b>${cut ? "Facet it" : "Sell it rough"}</b>: ${cut ? "+" : "−"}${n0(Math.abs(gain))}${x.rough > 0 ? ` (×${trim(pick.g.price / x.rough, 2)})` : ""}</p>`
       + `<p class="small">Cutting pays when the cut keeps at least <b>${pick.be > 1 ? "more than the whole stone" : pct(pick.be)}</b> of the weight.</p>`
-      + `<p class="dim small">Weight kept depends on the stone's shape; the game only knows it after cutting ${est("Your input, not a game value")}. Before sell bonuses and customer preference; cut-away fragments go back to storage.</p></div>`;
+      + `<p class="dim small">Weight kept depends on the stone's shape; the game only knows it after cutting, so this is your input. Before sell bonuses and customer preference; cut-away fragments go back to storage.</p></div>`;
     // cuts differ only by their price bonus here, so one row per bonus (A-lean-selection)
     const groups = {};
     for (const c of C.cuts.filter(cutOpen)) (groups[c.addend] = groups[c.addend] || []).push(c);
