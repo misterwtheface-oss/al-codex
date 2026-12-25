@@ -60,10 +60,11 @@ for l in codex['licences']:
 
 # seller portraits (BUY-7): the seated counter scene. Map_Game places SM_GuestPlane_Arm 19 units nearer the camera than
 # SM_GuestPlane_Sit_Body, so in game the hands land on the desk top just past its far edge, where the body texture is cut
-# (row 1454 on every seated body). Rebuilt here: body above the desk edge, desk planks below (the game's worn wood),
+# (row 1454 on every seated body). Rebuilt here: body above the desk edge, desk planks below (the counter's own wood:
+# codex counterWood = SM_WorkbenchTable_Menu's MI_TrimWood Base Color, cut to the trim-sheet rows its UVs cover),
 # the arm layer moved down until the fingertips pass the edge, its soft shadow on the planks; cut to the lit part (the
 # game draws head and shoulders as a black silhouette).
-DESK_WOOD = TEX.replace('UIMisc/Texture/', 'WorkPawns/FacetTableClutter/T_FacetClutter_Wood_BaseColor.png')
+DESK_WOOD, DESK_ROWS = codex['counterWood']['texture'], codex['counterWood']['rows']
 DESK_H, FINGER = 140, 30  # desk band below the edge; how far fingertips reach past it (source pixels)
 
 
@@ -78,6 +79,7 @@ def counter_scene(ims):
     dy = max(0, edge + FINGER - abox[3])
     sc = Image.new('RGBA', (body.width, edge + DESK_H), (0, 0, 0, 0))
     sc.alpha_composite(body.crop((0, 0, body.width, edge)))
+    wood = wood.crop((0, round(DESK_ROWS[0] * wood.height), wood.width, round(DESK_ROWS[1] * wood.height)))
     w = wood.convert('RGB').resize((body.width, round(wood.height * body.width / wood.width)), Image.LANCZOS)
     desk = w.crop((0, 0, body.width, DESK_H))
     shade = Image.linear_gradient('L').resize((body.width, DESK_H)).point(lambda v: round(150 - v * 0.35))  # lit far edge
