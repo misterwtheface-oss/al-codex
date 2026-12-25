@@ -29,6 +29,7 @@
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
   if (!st.led || !Array.isArray(st.led.stones) || !Array.isArray(st.led.jewels)) st.led = { v: 1, stones: [], jewels: [] };
+  for (const k of ["income", "dues", "licences"]) if (!Array.isArray(st.led[k])) st.led[k] = [];
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } };
 
   /* talents (TAL-1, TAL-2, TAL-5): the lit set lives in the profile; every number a lit talent moves reads tv(attribute) */
@@ -391,7 +392,7 @@
     const val = a && a.valueAvg ? `${n0(a.valueAvg)}${profit != null ? ` <span class="${profit < 0 ? "bad" : "dim"}">(${profit < 0 ? "−" : ""}${n0(Math.abs(profit))} / ${profit < 0 ? "−" : ""}${pct(Math.abs(profit) / a.valueAvg)})</span>` : ""}` : "–";
     return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}</div>`
       + `<table class="kv"><tr><td>Purchase price</td><td class="n">${cost}</td></tr><tr><td>Contents value</td><td class="n">${val}</td></tr></table>`
-      + `<p class="small"><button class="btn" data-logbuy="${esc(l.id)}|${esc(o.id)}">Log this buy</button></p>`
+      + `<p class="small"><button class="btn" data-logbuy="${esc(l.id)}|${esc(o.id)}">Log this purchase</button></p>`
       + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr><td>${gi(MIN[g.id], "in")}${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">No gems</td></tr>`}</table>`
       + (glowHosts.length ? `<p class="small">Host rock: ${glowHosts.map((g) => `${mlink(g.id)} ${torchTag(g.id, shades)}`).join("; ")}</p>` : "") + `</div>`;
   }
@@ -795,9 +796,12 @@
   const stoneOfLed = (id) => st.led.stones.find((x) => x.id === id);
   const pieceOf = (s, id) => s.pieces.find((x) => x.id === id);
   const allPieces = () => st.led.stones.flatMap((s) => s.pieces.map((p) => ({ s, p })));
-  const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day), ...st.led.jewels.map((j) => j.day));
+  const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day),
+    ...["jewels", "income", "dues", "licences"].flatMap((k) => st.led[k].map((x) => x.day)));
   const BUYERS = [["Commission", "Commission"], ...D.selling.customers.map((c) => [c.id, c.name]), ["Other", "Other buyer"]];
   const buyerName = (k) => (BUYERS.find((b) => b[0] === k) || [k, k])[1];
+  const INCOME = [["event", "Scripted event"], ["other", "Other income"]];
+  const incomeName = (k) => (INCOME.find((x) => x[0] === k) || [k, k])[1];
   const METALS = D.minerals.filter((m) => m.role === "metal").sort((a, b) => a.name.localeCompare(b.name));
   const opt = (list, cur) => list.map(([k, n]) => `<option value="${esc(k)}"${String(k) === String(cur) ? " selected" : ""}>${esc(n)}</option>`).join("");
   const LIC_OPTS = () => D.licences.map((l) => [l.level, l.name]);
@@ -864,45 +868,131 @@
     if (B.verdict === "short") return `<span class="warn">Needs ${n0(B.amount)} more</span>`;
     return `<span class="bad">${B.stockP.length ? "Best case loss" : "Loss"} ${n0(B.amount)}</span>`;
   }
-  const stoneName = (s) => (ORE[s.ore] ? ORE[s.ore].name : "Unknown stone");
+  const stoneName = (s) => (s.start ? START.name : ORE[s.ore] ? ORE[s.ore].name : "Unknown stone");
   const sellerTxt = (s) => (LINE[s.line] ? `${LINE[s.line].s.name} · ${LINE[s.line].l.name}` : "");
   const pieceName = (p) => `${MIN[p.mineral] ? MIN[p.mineral].name : p.mineral} ${n0(num(p.weight))} g`;
   const qualTxt = (p) => (MIN[p.mineral] && MIN[p.mineral].qualityEnabled && QUAL[p.quality] ? QUAL[p.quality].name : "");
 
-  function viewLedger() {
-    const L = st.led, cr = credits(), du = F.dues(D.calc, st.top, st.diff);
-    const stock = allPieces().filter((x) => x.p.state === "stock");
-    let h = `<div class="ctl"><button class="btn" data-led="buy">Log a buy</button>${stock.length ? `<button class="btn" data-led="jewel">Log a jewellery sale</button>` : ""}</div>`;
-    if (!L.stones.length) h += `<p class="dim">Log a stone you bought to see what its pieces must still fetch.</p>`;
-    else {
-      const rows = L.stones.slice().sort((a, b) => b.day - a.day).map((s) => {
-        const B = book(s, cr);
-        return `<li class="row" data-ledstone="${esc(s.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(stoneName(s))}</div><div class="sub">Day ${s.day} · ${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}</div></div>`
-          + `<div class="val">${verdictTxt(B)}<div class="small dim">${B.stockP.length ? `${B.stockP.length} in stock` : "closed"}</div></div></li>`;
-      }).join("");
-      h += `<div class="win"><div class="title">Stones</div><ul class="rows">${rows}</ul></div>`;
-    }
-    if (L.jewels.length) {
-      h += `<div class="win"><div class="title">Jewellery sold</div><ul class="rows">${L.jewels.slice().sort((a, b) => b.day - a.day).map((j) => `<li class="row" data-ledjewel="${esc(j.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? mname(x.p.mineral) : "?"; }).join(" + "))}${MIN[j.metal] ? " in " + esc(MIN[j.metal].name) : ""}</div><div class="sub">Day ${j.day} · ${esc(buyerName(j.buyer))}</div></div><div class="val">${signed(num(j.price) - num(j.metalCost))}<div class="small dim">net</div></div></li>`).join("")}</ul></div>`;
-    }
-    // day net vs the association dues (LED-6)
-    const moves = L.stones.map((s) => ({ day: s.day, paid: num(s.paid) }))
+  /* calendar (LED-12): one fold per game day holding everything logged on it; money shown is actual, never projected */
+  const licAt = (day) => st.led.licences.filter((x) => x.day <= day).reduce((m, x) => Math.max(m, x.licence), 1);
+  const gameDiff = () => (DIFF.levels[st.led.diff] ? st.led.diff : st.diff);
+  const dayCount = () => Math.max(+st.led.days || 1, lastDay());
+  // the two free starting stones (BP_EventActor_GameStart251211: Ore_Tutorial_开局小粒 twice, fixed seeds 1381788836 /
+  // -767348286); their minerals per the ore asset (SDFGem_R1_小粒 + _惊喜); contents not decoded yet, so the player enters them
+  const START = { name: "Small Grain Ore R1", minerals: ["Spinel", "BlueZircon", "Fluorite", "GoldenZircon", "Rutile", "Olivine", "Apatite"].filter((id) => MIN[id]) };
+  function dayMoves() {
+    const L = st.led;
+    return L.stones.map((s) => ({ day: s.day, paid: num(s.paid) }))
       .concat(allPieces().filter((x) => x.p.state === "sold" && x.p.sale).map((x) => ({ day: x.p.sale.day, sold: num(x.p.sale.price) })))
-      .concat(L.jewels.map((j) => ({ day: j.day, sold: num(j.price) - num(j.metalCost) })));
-    if (moves.length) {
-      const N = F.dayNet(moves, du.perDay);
-      h += `<div class="win"><div class="title">Days</div><p class="small">${du.fee ? `Dues at ${esc(LIC[st.top].name)}, ${esc(st.diff)}: ${n0(du.fee)} every ${du.period} days = <b>${trim(du.perDay, 1)} a day</b> to clear.` : `No dues at ${esc(LIC[st.top].name)}.`}</p>`
-        + `<table class="kv"><tr><th>Day</th><th class="n">Bought</th><th class="n">Sold</th><th class="n">Net</th></tr>`
-        + N.rows.slice().reverse().map((r) => `<tr><td>${r.day}</td><td class="n">${n0(r.paid)}</td><td class="n">${n0(r.sold)}</td><td class="n ${r.short > 0 ? "bad" : "ok"}">${signed(r.net)}${r.short > 0 && du.perDay ? `<div class="small">short ${n0(r.short)}</div>` : ""}</td></tr>`).join("")
-        + `<tr class="on"><td>Average over ${N.span} day${N.span > 1 ? "s" : ""}</td><td></td><td></td><td class="n ${N.short > 0 ? "bad" : "ok"}">${signed(N.avg)}${N.short > 0 && du.perDay ? `<div class="small">short ${n0(N.short)}</div>` : ""}</td></tr></table></div>`;
+      .concat(L.jewels.map((j) => ({ day: j.day, paid: num(j.metalCost), sold: num(j.price) })))
+      .concat(L.income.map((x) => ({ day: x.day, sold: num(x.amount) })))
+      .concat(L.dues.map((x) => ({ day: x.day, paid: num(x.amount) })));
+  }
+  const row = (attr, name, sub, val, cls) => `<li class="row" ${attr} style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${name}</div>${sub}</div><div class="val ${cls || ""}">${val}</div></li>`;
+  const pieceFate = (p, cr) => (p.state === "sold" && p.sale ? `sold ${n0(num(p.sale.price))}, day ${p.sale.day}` : p.state === "jewel" ? `in jewellery, ${n0(cr[p.id] || 0)}` : p.state === "broken" ? "broken" : "in stock");
+  function dayBody(d, cr) {
+    const L = st.led, items = [];
+    for (const x of L.licences.filter((y) => y.day === d)) {
+      const du = F.dues(D.calc, x.licence, gameDiff());
+      items.push(row(`data-ledlic="${esc(x.id)}"`, `Licence ${licBadge(x.licence)}`, `<div class="sub">${du.fee ? `dues ${n0(du.fee)} every ${du.period} days from now` : "no dues"}</div>`, ""));
     }
-    h += `<div class="win"><div class="title">Back up</div><p class="small dim">Kept in this browser only.</p><div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button></div></div>`;
+    for (const s of L.stones.filter((y) => y.day === d)) {
+      const B = book(s, cr);
+      items.push(row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${s.start ? "free at the start" : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>`
+        + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${esc(pieceName(p))} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ tap to add its pieces</div>`),
+        `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">net so far</div>`));
+    }
+    for (const { s, p } of allPieces().filter((x) => x.p.state === "sold" && x.p.sale && x.p.sale.day === d))
+      items.push(row(`data-ledsale="${esc(s.id)}|${esc(p.id)}"`, `Sold ${esc(pieceName(p))}`, `<div class="sub">${p.sale.form === "cut" ? "cut" : "rough"} · ${esc(p.sale.buyer === "Commission" ? "commission" : buyerName(p.sale.buyer))} · from ${esc(stoneName(s))}, day ${s.day}</div>`, n0(num(p.sale.price)), "ok"));
+    for (const j of L.jewels.filter((y) => y.day === d))
+      items.push(row(`data-ledjewel="${esc(j.id)}"`, `Jewellery: ${esc(j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? mname(x.p.mineral) : "?"; }).join(" + "))}`, `<div class="sub">${MIN[j.metal] ? esc(MIN[j.metal].name) + " −" + n0(num(j.metalCost)) + " · " : ""}${esc(buyerName(j.buyer))}</div>`, n0(num(j.price)), "ok"));
+    for (const x of L.income.filter((y) => y.day === d))
+      items.push(row(`data-ledincome="${esc(x.id)}"`, esc(x.note || incomeName(x.source)), `<div class="sub">${esc(incomeName(x.source))}</div>`, num(x.amount) ? n0(num(x.amount)) : "", "ok"));
+    for (const x of L.dues.filter((y) => y.day === d)) items.push(row(`data-leddues="${esc(x.id)}"`, "Dues paid", "", "−" + n0(num(x.amount)), "bad"));
+    const acts = [["buy", "Log a purchase"], ["sale", "Log a sale"], ["income", "Log income or an event"], ["dues", "Log dues paid"], ["lic", "Log a licence upgrade"]]
+      .concat(d === 1 && !L.stones.some((s) => s.start) ? [["start", "Add the starting stones"]] : []);
+    return (items.length ? `<ul class="rows">${items.join("")}</ul>` : `<p class="small dim">Nothing logged.</p>`)
+      + `<div class="ctl acts">${acts.map(([k, n]) => `<button class="btn" data-led="${k}" data-day="${d}">${n}</button>`).join("")}</div>`;
+  }
+  let ledArm = false;
+  function viewLedger() {
+    const L = st.led, cr = credits(), days = dayCount(), N = F.dayNet(dayMoves(), 0), byDay = by(N.rows, "day");
+    const earned = N.rows.reduce((a, r) => a + r.sold, 0), spent = N.rows.reduce((a, r) => a + r.paid, 0), du = F.dues(D.calc, licAt(days), gameDiff());
+    let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
+      + `<tr><td>Net over ${days} day${days > 1 ? "s" : ""}</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total)}</td></tr>`
+      + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
+      + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? `<div class="small dim">dues ${n0(du.fee)} every ${du.period} days</div>` : ""}</td></tr></table></div>`;
+    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button></div>`;
+    let run = 0;
+    const tot = {};
+    for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
+    for (let d = days; d >= 1; d--) {
+      const r = byDay[d], up = L.licences.find((x) => x.day === d);
+      const head = `<span class="lnn">Day ${d}</span>${up ? licBadge(up.licence) : ""}<span class="small ${r && r.net < 0 ? "bad" : "dim"}">${r && r.net ? signed(r.net) : ""}</span><span class="small dim dtot">total ${signed(tot[d])}</span>`;
+      h += fold("d:" + d, "ln day", head, dayBody(d, cr));
+    }
+    h += `<div class="win"><div class="title">This game</div><div class="ctl"><label>Difficulty<select data-leddiff>${opt(DIFF.order.map((k) => [k, k]), gameDiff())}</select></label></div>`
+      + `<div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length || L.income.length || L.dues.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button><button class="btn" data-led="clear">${ledArm ? "Tap again to clear" : "Clear the ledger"}</button></div><p class="small dim">Kept in this browser only.</p></div>`;
     return h;
   }
 
-  /* buy form (LED-1): new from "Log a buy" / "Log this buy", or editing a stone's buy */
+  /* pick the piece a sale is for (LED-3): every piece in stock, newest stone first; or gems sold as one jewellery piece */
+  function pickSaleLayer(day) {
+    const stock = allPieces().filter((x) => x.p.state === "stock").sort((a, b) => b.s.day - a.s.day);
+    return { title: `Log a sale · day ${day}`, render: () => (stock.length
+      ? `<p><button class="btn" data-pick="jewel">Sell gems as jewellery</button></p><ul class="rows">${stock.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, esc(pieceName(p)), `<div class="sub">${esc(qualTxt(p))}${qualTxt(p) ? " · " : ""}${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(Math.max(e.raw, e.cut))}<div class="small dim">projected</div>`); }).join("")}</ul>`
+      : `<p class="dim">Nothing in stock.</p>`),
+    bind: (el) => el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pick]");
+      if (!b) return;
+      const [sid, pid] = b.dataset.pick.split("|");
+      stack[stack.length - 1] = sid === "jewel" ? jewelLayer(null, day) : sellLayer(sid, pid, day);
+      drawOv();
+    }) };
+  }
+  // a dated entry with one value: dues paid (LED-13) or a licence upgrade (LED-14)
+  function datedLayer(kind, id, day) {
+    const list = kind === "dues" ? st.led.dues : st.led.licences, x0 = id && list.find((x) => x.id === id);
+    const f = x0 ? Object.assign({}, x0) : { day, amount: F.dues(D.calc, licAt(day), gameDiff()).fee, licence: Math.min(licAt(day) + 1, D.licences.length) };
+    const layer = { title: kind === "dues" ? (x0 ? "Dues paid" : "Log dues paid") : x0 ? "Licence upgrade" : "Log a licence upgrade" };
+    const duesTxt = () => { const du = F.dues(D.calc, +f.licence, gameDiff()); return du.fee ? `Dues from then on: ${n0(du.fee)} every ${du.period} days (${esc(gameDiff())}).` : "No dues at this licence."; };
+    layer.render = () => `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-df="day"></label>`
+      + (kind === "dues" ? `<label>Amount<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-df="amount"></label>` : `<label>New licence<select data-df="licence">${opt(LIC_OPTS(), f.licence)}</select></label>`) + `</div>`
+      + (kind === "lic" ? `<p class="small dim">${duesTxt()}</p>` : "")
+      + `<div class="ctl"><button class="btn" data-dact="save">${x0 ? "Save" : kind === "dues" ? "Log the dues" : "Log the upgrade"}</button>${x0 ? `<button class="btn" data-dact="del">${layer.arm ? "Tap again to delete" : "Delete"}</button>` : ""}</div>`;
+    layer.bind = (el) => {
+      el.addEventListener("input", (e) => { const k = e.target.dataset.df; if (k && e.target.tagName !== "SELECT") f[k] = e.target.value; });
+      el.addEventListener("change", (e) => { const k = e.target.dataset.df; if (k && e.target.tagName === "SELECT") { f[k] = +e.target.value; drawOv(true); } });
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-dact]");
+        if (!b) return;
+        if (b.dataset.dact === "del") {
+          if (!layer.arm) { layer.arm = true; drawOv(true); return; }
+          list.splice(list.indexOf(x0), 1);
+        } else {
+          const d = Math.max(1, Math.round(num(f.day)) || 1);
+          const rec = kind === "dues" ? { day: d, amount: Math.round(num(f.amount)) } : { day: d, licence: +f.licence };
+          if (x0) Object.assign(x0, rec); else list.push(Object.assign({ id: uid() }, rec));
+          // the codex follows the licence you hold now
+          if (kind === "lic" && rec.licence > st.top && rec.day >= lastDay()) st.top = rec.licence;
+        }
+        persist(); closeOv();
+      });
+    };
+    return layer;
+  }
+
+  // a deleted stone's gems leave any jewellery sale they were in; a sale left with no gem goes too
+  function deleteStone(id) {
+    st.led.stones = st.led.stones.filter((s) => s.id !== id);
+    const keep = new Set(allPieces().map((x) => x.p.id));
+    st.led.jewels.forEach((j) => { j.gems = j.gems.filter((g) => keep.has(g)); });
+    st.led.jewels = st.led.jewels.filter((j) => j.gems.length);
+  }
+  /* purchase form (LED-1): new from "Log a purchase" / "Log this purchase", or editing a stone's purchase */
   function buyLayer(init, editId) {
-    const f = Object.assign({ day: lastDay(), seller: "", line: "", ore: "", licence: st.top, diff: st.diff, paid: "" }, init);
+    const d0 = init.day || dayCount();
+    const f = Object.assign({ day: d0, seller: "", line: "", ore: "", licence: licAt(d0), diff: gameDiff(), paid: "" }, init);
     const fix = () => {
       if (f.line && LINE[f.line]) f.seller = LINE[f.line].s.id;
       if (!SELL[f.seller]) f.seller = D.sellers[0].id;
@@ -916,9 +1006,9 @@
       if (!E) return "";
       const paid = num(f.paid);
       return `<table class="kv"><tr><td>Expected price</td><td class="n">${E.avg != null ? `${n0(E.avg)} <span class="dim">(${n0(E.min)}–${n0(E.max)})</span>` : "–"}</td></tr>`
-        + `<tr><td>Contents value</td><td class="n">${n0(E.value)}${paid ? ` <span class="${E.value < paid ? "bad" : "dim"}">(${signed(E.value - paid)})</span>` : ""}</td></tr></table>`;
+        + `<tr><td>Projected contents value</td><td class="n">${n0(E.value)}${paid ? ` <span class="${E.value < paid ? "bad" : "dim"}">(${signed(E.value - paid)})</span>` : ""}</td></tr></table>`;
     };
-    const layer = { title: editId ? "Edit the buy" : "Log a buy" };
+    const layer = { title: editId ? "Edit the purchase" : "Log a purchase" };
     layer.render = () => {
       fix();
       const S = SELL[f.seller], ores = LINE[f.line].l.ores.filter((x) => ORE[x.ore]);
@@ -928,7 +1018,7 @@
         + `<div class="ctl"><label>Licence<select data-bf="licence">${opt(LIC_OPTS(), f.licence)}</select></label><label>Difficulty<select data-bf="diff">${opt(DIFF.order.map((k) => [k, k]), f.diff)}</select></label></div>`
         + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-bf="day"></label><label>Price paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.paid)}" data-bf="paid" id="bf-paid"></label></div>`
         + `<div id="bf-ex">${exTxt()}</div>`
-        + `<div class="ctl"><button class="btn" data-bact="save">${editId ? "Save the buy" : "Log the buy"}</button>${editId ? `<button class="btn" data-bact="del">${layer.arm ? "Tap again to delete the stone" : "Delete the stone"}</button>` : ""}</div>`;
+        + `<div class="ctl"><button class="btn" data-bact="save">${editId ? "Save the purchase" : "Log the purchase"}</button>${editId ? `<button class="btn" data-bact="del">${layer.arm ? "Tap again to delete the stone" : "Delete the stone"}</button>` : ""}</div>`;
     };
     layer.bind = (el) => {
       if (!editId && !layer.focused) { layer.focused = true; const p = $("#bf-paid", el); if (p) p.focus(); }
@@ -948,11 +1038,7 @@
         if (!b) return;
         if (b.dataset.bact === "del") {
           if (!layer.arm) { layer.arm = true; drawOv(true); return; }
-          st.led.stones = st.led.stones.filter((s) => s.id !== editId);
-          const gone = new Set(allPieces().map((x) => x.p.id));
-          st.led.jewels.forEach((j) => { j.gems = j.gems.filter((id) => gone.has(id)); });
-          st.led.jewels = st.led.jewels.filter((j) => j.gems.length);
-          persist(); closeAll(); return;
+          deleteStone(editId); persist(); closeAll(); return;
         }
         const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), seller: f.seller, line: f.line, ore: f.ore, licence: +f.licence, diff: f.diff, paid: Math.round(num(f.paid)) };
         if (editId) { Object.assign(stoneOfLed(editId), rec); persist(); closeOv(); return; }
@@ -968,31 +1054,33 @@
   function stoneLayer(id) {
     const layer = { get title() { const s = stoneOfLed(id); return s ? esc(stoneName(s)) : "Stone"; } };
     const mOpts = (s, cur) => {
-      const inStone = new Set((ORE[s.ore] ? ORE[s.ore].minerals : []).map((g) => g.id));
+      const inStone = new Set(s.start ? START.minerals : (ORE[s.ore] ? ORE[s.ore].minerals : []).map((g) => g.id));
       const a = D.minerals.filter((m) => inStone.has(m.id)), b = D.minerals.filter((m) => !inStone.has(m.id) && m.price > 0).sort((x, y) => x.name.localeCompare(y.name));
       const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
       return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
     };
     const valTxt = (p) => { const e = pieceExp(p); return `Rough ${n0(e.raw)}${e.cut ? ` · cut ${n0(e.cut)}` : ""}`; };
+    // actual money first (LED-4); the projection of the unsold pieces is a guide to how hard the rest is to sell
     const beTxt = (s) => {
-      const B = book(s), E = buyExpect(s);
-      let h = `<table class="kv"><tr><td>Paid</td><td class="n">${n0(num(s.paid))}</td></tr><tr><td>Returned so far</td><td class="n">${n0(B.returned)}</td></tr>`
-        + `<tr><td>${B.need > 0 ? "Still needed" : "Ahead by"}</td><td class="n">${n0(Math.abs(B.need))}</td></tr></table><p><b>${verdictTxt(B)}</b></p>`;
-      if (B.stockP.length && B.need > 0) {
-        h += `<table class="kv"><tr><th>In stock</th><th class="n">Best sale</th><th class="n">Must fetch</th></tr>`
-          + B.stockP.map((p, i) => { const e = B.exp[i], cut = e.cut > e.raw; return `<tr><td>${esc(pieceName(p))}</td><td class="n">${e.cut || e.raw ? `${cut ? "cut" : "rough"} ${n0(B.best[i])}` : "–"}</td><td class="n ${B.least[i] > B.best[i] ? "bad" : ""}">${n0(B.least[i])}</td></tr>`; }).join("") + `</table>`;
-      }
-      if (!B.stockP.length && E) h += `<p class="small">Expected contents value at purchase ${n0(E.value)} (${signed(E.value - num(s.paid))} on the price); you made ${signed(-B.need)}.</p>`;
+      const B = book(s), E = s.start ? null : buyExpect(s);
+      let h = `<table class="kv"><tr><td>Paid</td><td class="n">${n0(num(s.paid))}</td></tr><tr><td>Earned so far</td><td class="n">${n0(B.returned)}</td></tr>`
+        + `<tr><td>Net so far</td><td class="n ${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</td></tr></table>`;
+      if (B.stockP.length) {
+        h += `<h3>Projection</h3><table class="kv"><tr><th>Unsold</th><th class="n">Projected</th>${B.need > 0 ? `<th class="n">Must fetch</th>` : ""}</tr>`
+          + B.stockP.map((p, i) => { const e = B.exp[i], cut = e.cut > e.raw; return `<tr><td>${esc(pieceName(p))}</td><td class="n">${e.cut || e.raw ? `${cut ? "cut" : "rough"} ${n0(B.best[i])}` : "–"}</td>${B.need > 0 ? `<td class="n ${B.least[i] > B.best[i] ? "bad" : ""}">${n0(B.least[i])}</td>` : ""}</tr>`; }).join("")
+          + `</table><p class="small">${verdictTxt(B)}${B.verdict === "profit" || B.verdict === "covered" ? ` · unsold projected ${n0(B.sum)} more` : ""}</p>`;
+      } else if (E) h += `<p class="small dim">Projected contents value at purchase ${n0(E.value)}.</p>`;
       return h;
     };
     layer.render = () => {
       const s = stoneOfLed(id);
       if (!s) return `<p class="dim">This stone is no longer in the ledger.</p>`;
       const E = buyExpect(s), cr = credits();
-      let h = `<div class="win"><div class="title">The buy</div><table class="kv"><tr><td>Day</td><td class="n">${s.day}</td></tr><tr><td>From</td><td class="n">${esc(sellerTxt(s))}</td></tr>`
+      let h = s.start ? `<div class="win"><div class="title">Starting stock</div><p class="small">Given free at the start of the game.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
+        : `<div class="win"><div class="title">The purchase</div><table class="kv"><tr><td>Day</td><td class="n">${s.day}</td></tr><tr><td>From</td><td class="n">${esc(sellerTxt(s))}</td></tr>`
         + `<tr><td>Licence</td><td class="n">${esc(licShort(s.licence))} · ${esc(s.diff)}</td></tr>`
         + `<tr><td>Paid</td><td class="n">${n0(num(s.paid))}${E && E.avg != null ? `<div class="small dim">expected ${n0(E.avg)} (${n0(E.min)}–${n0(E.max)})</div>` : ""}</td></tr></table>`
-        + `<p><button class="btn" data-pact="edit">Edit the buy</button></p></div>`;
+        + `<p><button class="btn" data-pact="edit">Edit the purchase</button></p></div>`;
       h += `<div class="win"><div class="title">Pieces</div>`;
       for (const p of s.pieces) {
         const m = MIN[p.mineral];
@@ -1013,7 +1101,7 @@
         }
       }
       h += `<p><button class="btn" data-pact="add">Add a piece</button></p></div>`;
-      h += `<div class="win"><div class="title">Break-even</div><div id="be-out">${beTxt(s)}</div></div>`;
+      h += `<div class="win"><div class="title">Result</div><div id="be-out">${beTxt(s)}</div></div>`;
       return h;
     };
     layer.bind = (el) => {
@@ -1034,6 +1122,10 @@
         const b = e.target.closest("[data-pact]");
         if (!b) return;
         const a = b.dataset.pact, p = b.dataset.pid && pieceOf(s, b.dataset.pid);
+        if (a === "delstone") {
+          if (layer.arm !== "stone") { layer.arm = "stone"; drawOv(true); return; }
+          deleteStone(s.id); persist(); closeOv(); return;
+        }
         if (a !== "del") layer.arm = null;
         if (a === "edit") { openOv(buyLayer(s, s.id)); return; }
         if (a === "sell" && p) { openOv(sellLayer(s.id, p.id)); return; }
@@ -1052,9 +1144,9 @@
   }
 
   /* sale of one piece (LED-3) */
-  function sellLayer(sid, pid) {
+  function sellLayer(sid, pid, day) {
     const s = stoneOfLed(sid), p = pieceOf(s, pid), e = pieceExp(Object.assign({}, p, { state: "stock" }));
-    const f = Object.assign({ day: lastDay(), buyer: "Commission", form: e.cut > e.raw ? "cut" : "raw", cut: st.fc.cut, price: "" }, p.sale || {});
+    const f = Object.assign({ day: day || dayCount(), buyer: "Commission", form: e.cut > e.raw ? "cut" : "raw", cut: st.fc.cut, price: "" }, p.sale || {});
     const layer = { title: esc(pieceName(p)) };
     layer.render = () => `<p class="small">Expected: rough ${n0(e.raw)}${e.cut ? ` · cut ${n0(e.cut)}` : ""}</p>`
       + `<div class="ctl"><label>Sold<select data-sf="form">${opt([["raw", "Rough"], ["cut", "Cut"]], f.form)}</select></label>`
@@ -1078,9 +1170,9 @@
   }
 
   /* jewellery sale (LED-5): gems picked from stock, metal and its cost, sale; credited back per DQ-11 */
-  function jewelLayer(jid) {
+  function jewelLayer(jid, day) {
     const j0 = jid && st.led.jewels.find((x) => x.id === jid);
-    const f = j0 ? JSON.parse(JSON.stringify(j0)) : { day: lastDay(), gems: [], metal: (METALS.find((m) => /Silver/.test(m.name)) || METALS[0]).id, metalCost: "", buyer: "Commission", price: "" };
+    const f = j0 ? JSON.parse(JSON.stringify(j0)) : { day: day || dayCount(), gems: [], metal: (METALS.find((m) => /Silver/.test(m.name)) || METALS[0]).id, metalCost: "", buyer: "Commission", price: "" };
     const layer = { title: j0 ? "Jewellery sale" : "Log a jewellery sale" };
     const pick = () => allPieces().filter((x) => x.p.state === "stock" || (j0 && j0.gems.includes(x.p.id)));
     const shareTxt = () => {
@@ -1120,6 +1212,34 @@
     return layer;
   }
 
+  /* income or event (LED-11): money that is not a sale (a scripted event's reward); amount 0 = a note on the day */
+  function incomeLayer(iid, day) {
+    const x0 = iid && st.led.income.find((x) => x.id === iid);
+    const f = x0 ? Object.assign({}, x0) : { day: day || dayCount(), source: "event", note: "", amount: "" };
+    const layer = { title: x0 ? "Income or event" : "Log income or an event" };
+    layer.render = () => `<div class="ctl"><label>Source<select data-if="source">${opt(INCOME, f.source)}</select></label></div>`
+      + `<div class="ctl"><label>What it was<input type="text" maxlength="80" value="${esc(f.note)}" data-if="note" placeholder="Optional"></label></div>`
+      + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-if="day"></label><label>Amount, if any<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`
+      + `<div class="ctl"><button class="btn" data-iact2="save">${x0 ? "Save the income" : "Log the income"}</button>${x0 ? `<button class="btn" data-iact2="del">${layer.arm ? "Tap again to delete" : "Delete the income"}</button>` : ""}</div>`;
+    layer.bind = (el) => {
+      el.addEventListener("input", (e) => { const k = e.target.dataset.if; if (k) f[k] = e.target.value; });
+      el.addEventListener("change", (e) => { const k = e.target.dataset.if; if (k) f[k] = e.target.value; });
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-iact2]");
+        if (!b) return;
+        if (b.dataset.iact2 === "del") {
+          if (!layer.arm) { layer.arm = true; drawOv(true); return; }
+          st.led.income = st.led.income.filter((x) => x !== x0);
+        } else {
+          const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), source: f.source, note: String(f.note || "").slice(0, 80), amount: Math.round(num(f.amount)) };
+          if (x0) Object.assign(x0, rec); else st.led.income.push(Object.assign({ id: uid() }, rec));
+        }
+        persist(); closeOv();
+      });
+    };
+    return layer;
+  }
+
   /* back up (LED-8): the ledger as a JSON file; import merges new entries by id or replaces the ledger */
   function exportLedger() {
     const blob = new Blob([JSON.stringify(Object.assign({ app: "lapidary-codex-ledger" }, st.led), null, 1)], { type: "application/json" });
@@ -1132,11 +1252,14 @@
   function cleanLedger(x) {
     if (!x || !Array.isArray(x.stones)) return null;
     const stones = x.stones.filter((s) => s && s.id && Array.isArray(s.pieces)).map((s) => Object.assign({}, s, { pieces: s.pieces.filter((p) => p && p.id) }));
-    return { v: 1, stones, jewels: Array.isArray(x.jewels) ? x.jewels.filter((j) => j && j.id && Array.isArray(j.gems)) : [] };
+    return { v: 1, stones, jewels: Array.isArray(x.jewels) ? x.jewels.filter((j) => j && j.id && Array.isArray(j.gems)) : [],
+      income: Array.isArray(x.income) ? x.income.filter((i) => i && i.id) : [],
+      dues: Array.isArray(x.dues) ? x.dues.filter((i) => i && i.id) : [], licences: Array.isArray(x.licences) ? x.licences.filter((i) => i && i.id) : [],
+      days: +x.days || 1, diff: x.diff };
   }
   function importLayer(data, err) {
     return { title: "Import a ledger", render: () => (err ? `<p class="bad">${esc(err)}</p>`
-      : `<p>The file holds ${data.stones.length} stone${data.stones.length === 1 ? "" : "s"} and ${data.jewels.length} jewellery sale${data.jewels.length === 1 ? "" : "s"}.</p>`
+      : `<p>The file holds ${data.stones.length} stone${data.stones.length === 1 ? "" : "s"} and ${data.jewels.length} jewellery sale${data.jewels.length === 1 ? "" : "s"} and ${data.income.length} other income entr${data.income.length === 1 ? "y" : "ies"}.</p>`
         + `<div class="ctl"><button class="btn" data-iact="merge">Merge into my ledger</button><button class="btn" data-iact="replace">Replace my ledger</button></div>`),
     bind: (el) => el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-iact]");
@@ -1146,6 +1269,8 @@
         const has = new Set(st.led.stones.map((s) => s.id)), hasJ = new Set(st.led.jewels.map((j) => j.id));
         st.led.stones.push(...data.stones.filter((s) => !has.has(s.id)));
         st.led.jewels.push(...data.jewels.filter((j) => !hasJ.has(j.id)));
+        for (const k of ["income", "dues", "licences"]) { const has2 = new Set(st.led[k].map((i) => i.id)); st.led[k].push(...data[k].filter((i) => !has2.has(i.id))); }
+        st.led.days = Math.max(+st.led.days || 1, data.days);
       }
       persist(); closeAll();
     }) };
@@ -1164,16 +1289,29 @@
     });
   });
   main.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-led],[data-ledstone],[data-ledjewel]");
+    const b = e.target.closest("[data-led],[data-ledstone],[data-ledjewel],[data-ledincome],[data-ledsale],[data-leddues],[data-ledlic]");
     if (!b) return;
+    const k = b.dataset.led, day = +b.dataset.day || dayCount();
+    if (k !== "clear") ledArm = false;
     if (b.dataset.ledstone) openOv(stoneLayer(b.dataset.ledstone));
     else if (b.dataset.ledjewel) openOv(jewelLayer(b.dataset.ledjewel));
-    else if (b.dataset.led === "buy") openOv(buyLayer({}));
-    else if (b.dataset.led === "jewel") openOv(jewelLayer(null));
-    else if (b.dataset.led === "export") exportLedger();
-    else if (b.dataset.led === "import") fileIn.click();
+    else if (b.dataset.ledincome) openOv(incomeLayer(b.dataset.ledincome));
+    else if (b.dataset.ledsale) { const [sid, pid] = b.dataset.ledsale.split("|"); openOv(sellLayer(sid, pid)); }
+    else if (b.dataset.leddues) openOv(datedLayer("dues", b.dataset.leddues));
+    else if (b.dataset.ledlic) openOv(datedLayer("lic", b.dataset.ledlic));
+    else if (k === "buy") openOv(buyLayer({ day }));
+    else if (k === "sale") openOv(pickSaleLayer(day));
+    else if (k === "income") openOv(incomeLayer(null, day));
+    else if (k === "dues") openOv(datedLayer("dues", null, day));
+    else if (k === "lic") openOv(datedLayer("lic", null, day));
+    else if (k === "start") { for (let n = 0; n < 2; n++) st.led.stones.push({ id: uid(), day: 1, start: true, ore: "", line: "", seller: "", licence: 1, diff: gameDiff(), paid: 0, pieces: [] }); persist(); render(); }
+    else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; persist(); render(); }
+    else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], dues: [], licences: [], days: 1 }; persist(); render(); }
+    else if (k === "export") exportLedger();
+    else if (k === "import") fileIn.click();
   });
-  // "Log this buy" on a Buying card (LED-1): the form opens prefilled with that line and stone
+  main.addEventListener("change", (e) => { if (e.target.dataset.leddiff != null) { st.led.diff = e.target.value; persist(); render(); } });
+  // "Log this purchase" on a Buying card (LED-1): the form opens prefilled with that line and stone
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-logbuy]");
     if (!b) return;

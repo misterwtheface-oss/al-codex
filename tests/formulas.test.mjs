@@ -169,6 +169,7 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
   near("LED-6 no fee below Gold", F.dues(c, 2, "Tight").perDay, 0, 0);
   const d = F.dayNet([{ day: 5, paid: 100 }, { day: 5, sold: 160 }], 75);
   near("LED-6 day net 60 on Tight is short by 15", d.rows[0].short, 15, 0);
+  near("LED-10 running total", F.dayNet([{ day: 1, paid: 134 }, { day: 2, sold: 200 }, { day: 3, sold: 30 }], 0).rows[2].total, 96, 0);
   near("LED-6 average spans quiet days", F.dayNet([{ day: 1, sold: 100 }, { day: 4, sold: 100 }], 50).avg, 50, 0);
 }
 

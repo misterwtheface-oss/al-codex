@@ -270,7 +270,7 @@
     const fee = base ? Math.max(0, halfEven(base * Math.max(L ? L.associationFee : 1, 0) * 2 + 0.5) >> 1) : 0;
     return { fee, period: c.fees.periodDays, perDay: fee / c.fees.periodDays };
   }
-  /* day net (LED-6): moves = [{day, paid?, sold?}] -> rows per day {day, paid, sold, net, short}; the average runs over
+  /* day net (LED-6, LED-10): moves = [{day, paid?, sold?}] -> rows per day {day, paid, sold, net, short, total (running net)}; the average runs over
      every day from the first to the last logged (dues fall due on quiet days too) */
   function dayNet(moves, perDay) {
     const by = {};
@@ -279,7 +279,8 @@
       r.paid += m.paid || 0; r.sold += m.sold || 0;
     }
     const rows = Object.values(by).sort((a, b) => a.day - b.day);
-    for (const r of rows) { r.net = r.sold - r.paid; r.short = Math.max(0, perDay - r.net); }
+    let run = 0;
+    for (const r of rows) { r.net = r.sold - r.paid; r.short = Math.max(0, perDay - r.net); r.total = run += r.net; }
     const span = rows.length ? rows[rows.length - 1].day - rows[0].day + 1 : 0, total = rows.reduce((s, r) => s + r.net, 0);
     return { rows, span, total, avg: span ? total / span : 0, short: span ? Math.max(0, perDay - total / span) : 0 };
   }

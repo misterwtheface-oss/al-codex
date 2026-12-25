@@ -73,9 +73,9 @@ h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--al-head
 /* controls: the game's combo box = text and a plain triangle on an underline (no box) */
 .ctl { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 10px; align-items: center; }
 .ctl label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--al-head); flex: 1 1 140px; min-width: 0; }
-select, input[type=number] { background: transparent; border: 0; border-bottom: 1px solid var(--al-copper-dim); border-radius: 0; padding: 6px 4px; min-width: 0; width: 100%; color: var(--al-label); }
+select, input[type=number], .ctl input[type=text] { background: transparent; border: 0; border-bottom: 1px solid var(--al-copper-dim); border-radius: 0; padding: 6px 4px; min-width: 0; width: 100%; color: var(--al-label); }
 select { -webkit-appearance: none; appearance: none; padding-right: 22px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23dccbae'/%3E%3C/svg%3E") right 5px center / 10px 6px no-repeat; }
-select:focus, input[type=number]:focus { outline: none; border-bottom-color: var(--al-copper); }
+select:focus, input[type=number]:focus, .ctl input[type=text]:focus { outline: none; border-bottom-color: var(--al-copper); }
 select option { background: #111; color: var(--al-label); }
 /* two-way switch: the Deeds Quests / Commissions tabs (selected = grey T_GFSelected box, idle = plain text) */
 .switch { display: inline-flex; gap: 4px; }
@@ -213,3 +213,6 @@ details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 
 .btn:disabled { opacity: .45; cursor: default; }
 .lg { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
 .lg input { accent-color: var(--al-copper); }
+.day > summary .dtot { margin-left: auto; padding-right: 6px; }
+.day .acts .btn { font-size: 13px; }
+.day > summary .lnn { flex: 0 0 auto; }
