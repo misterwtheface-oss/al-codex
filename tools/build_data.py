@@ -8,7 +8,7 @@ Output: data/data.js (window.AL = {...}), data/provenance.json, assets/**.webp; 
 """
 import json, os, subprocess, sys, zlib
 
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WS = os.path.dirname(APP)
@@ -58,44 +58,15 @@ for f in codex['families']:
 for l in codex['licences']:
     l['icon'] = sh.ver(sh.ship(l['icon'], 'licence', 'lic%d' % l['level'], size=96)) if l['icon'] else None
 
-# seller portraits (BUY-7): the seated counter scene. Map_Game places SM_GuestPlane_Arm 19 units nearer the camera than
-# SM_GuestPlane_Sit_Body, so in game the hands land on the desk top just past its far edge, where the body texture is cut
-# (row 1454 on every seated body). Rebuilt here: body above the desk edge, desk planks below (the counter's own wood:
-# codex counterWood = SM_WorkbenchTable_Menu's MI_TrimWood Base Color, cut to the trim-sheet rows its UVs cover),
-# the arm layer moved down until the fingertips pass the edge, its soft shadow on the planks; cut to the lit part (the
-# game draws head and shoulders as a black silhouette).
-DESK_WOOD, DESK_ROWS = codex['counterWood']['texture'], codex['counterWood']['rows']
-DESK_H, FINGER = 140, 30  # desk band below the edge; how far fingertips reach past it (source pixels)
+# seller portraits (BUY-7): the seated counter scene rendered by the extract (tools/build_counter.py: body plane, the
+# counter mesh with its own wood, arm plane, from the game's camera; data/app/counter.json). Shipped here cut to the lit
+# part above the desk (the game draws head and shoulders as a black silhouette) plus a desk band below its back edge.
+DESK_H = 150  # desk band below the counter's back edge (scene pixels)
+scenes = {r['seller']: r for r in json.load(open(os.path.join(X, 'data', 'app', 'counter.json'), encoding='utf-8'))['records']}
 
 
 def solid(a):
     return a.point(lambda v: 255 if v > 8 else 0)  # skip the faint alpha noise around the sprites
-
-
-def counter_scene(ims):
-    body, arm, wood = ims
-    edge = solid(body.getchannel('A')).getbbox()[3]
-    abox = solid(arm.getchannel('A')).getbbox()
-    dy = max(0, edge + FINGER - abox[3])
-    sc = Image.new('RGBA', (body.width, edge + DESK_H), (0, 0, 0, 0))
-    sc.alpha_composite(body.crop((0, 0, body.width, edge)))
-    wood = wood.crop((0, round(DESK_ROWS[0] * wood.height), wood.width, round(DESK_ROWS[1] * wood.height)))
-    w = wood.convert('RGB').resize((body.width, round(wood.height * body.width / wood.width)), Image.LANCZOS)
-    desk = w.crop((0, 0, body.width, DESK_H))
-    shade = Image.linear_gradient('L').resize((body.width, DESK_H)).point(lambda v: round(150 - v * 0.35))  # lit far edge
-    desk = ImageChops.multiply(desk, Image.merge('RGB', [shade] * 3))
-    sc.paste(desk, (0, edge))
-    sc.paste((214, 180, 140, 255), (0, edge, body.width, edge + 3))  # worn highlight on the far edge
-    moved = Image.new('RGBA', sc.size, (0, 0, 0, 0))
-    moved.alpha_composite(arm.crop((0, 0, arm.width, sc.height - dy)), (0, dy))
-    shadow = Image.new('RGBA', sc.size, (0, 0, 0, 0))
-    mask = Image.new('L', sc.size, 0)
-    mask.paste(moved.getchannel('A').filter(ImageFilter.GaussianBlur(14)).point(lambda v: round(v * 0.55)), (6, 10))
-    mask.paste(0, (0, 0, sc.width, edge))  # the shadow falls on the desk only
-    shadow.putalpha(mask)
-    sc.alpha_composite(shadow)
-    sc.alpha_composite(moved)
-    return sc
 
 
 def lit_top(im):
@@ -105,20 +76,21 @@ def lit_top(im):
     return next(i * 4 for i, n in enumerate(rows) if n > im.width * 0.03)
 
 
-def scene_box(layers):
-    body, arm = (Image.open(os.path.join(X, p)).convert('RGBA') for p in layers)
-    b, a = solid(body.getchannel('A')).getbbox(), solid(arm.getchannel('A')).getbbox()
-    dy = max(0, b[3] + FINGER - a[3])  # the moved arm layer brings its black shoulders down with it
-    return (min(b[0], a[0]), max(lit_top(body), lit_top(arm) + dy), max(b[2], a[2]), b[3] + DESK_H)
+def scene_box(rec):
+    im = Image.open(os.path.join(X, rec['file'])).convert('RGBA')
+    fig = im.crop((0, 0, im.width, rec['deskRow']))   # the figure above the desk sets the width
+    b = solid(fig.getchannel('A')).getbbox()
+    return (b[0], lit_top(fig), b[2], min(im.height, rec['deskRow'] + DESK_H))
 
 
 for s_ in codex['sellers']:
-    layers = [p for p in (s_.get('portrait') or []) if p]
+    rec, had = scenes.get(s_['id']), any(s_.get('portrait') or [])
     s_['portrait'] = None
-    if len(layers) == 2:
-        key = layers[0].rsplit('/', 1)[1][:-4]
-        s_['portrait'] = sh.ver(sh.ship(layers[0], 'seller', 'p_%x' % zlib.crc32(key.encode()), size=480, quality=82,
-                                        box=scene_box(layers), over=[layers[1], DESK_WOOD], fn=counter_scene))
+    if rec:
+        key = os.path.basename(rec['file'])[:-4]
+        s_['portrait'] = sh.ver(sh.ship(rec['file'], 'seller', 'p_%x' % int(key[2:], 16), size=480, quality=82, box=scene_box(rec)))
+    elif STRICT and had:
+        sys.exit('seller %s has a sprite but no counter scene (run _al_extract/tools/build_counter.py)' % s_['id'])
 
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',
