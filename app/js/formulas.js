@@ -121,14 +121,24 @@
        lower, upper]; lowest = smallest rock, average = mean rock, highest = largest rock x 1.2 when the stone can show an
        exposed quality gem (c:145689c30).
      size and count (01 "Abundance scaling of size and count"): rock layers as sampled at the level; placed gems: target
-       voxels x GemSizeScale, plus extra one-piece copies at GemCountScale c > 1: per config E x (c - 1), mineral picked by
+       bounds RoundToInt(bound x GemSizeScale) (FUN_145683ca0), plus extra one-piece copies at GemCountScale c > 1: per config E x (c - 1), mineral picked by
        pool weight (FUN_145683ca0).
      value (01 "Ore value"): each gem a clean piece chiselled free, expected trade, x DamagedFactor of its starting damage
-       (rock layers: vf = E[w^1.3 dF(d)] over sampled rocks; placed pieces: w^1.3 x pdf = E[dF] of a small piece), placed
+       (rock layers: vf = E[w^1.3 dF(d)] over sampled rocks; placed pieces, BUY-13: per pool entry E[w^1.3] over its
+       uniform integer weight range (FUN_144bfce70) x pdf = E[dF] of a small piece), placed
        pieces x (1 + quickening chance x OreValueAnomalyVariantAddendFactor) (rolled once per placed piece). */
   const valid = (v) => v != null && isFinite(v) && v > 0 && Math.abs(v - 1) > 1e-8;
   // extract build_codex.py level_key: "0" when there is no scale row or every scale is 1, else "rock|count|size" (%g)
   const g6 = (v) => String(Number(v.toPrecision(6)));
+  // TargetVoxelRange bound at GemSizeScale s: (int)ROUND(b x 2s + 0.5) >> 1 (FUN_145683ca0 149/153; cvtss2si = half to even)
+  const halfEven = (x) => { const f = Math.floor(x), d = x - f; return d > 0.5 || (d === 0.5 && f % 2) ? f + 1 : f; };
+  const scaledBound = (b, s) => (valid(s) ? Math.max(1, halfEven(b * (s + s) + 0.5) >> 1) : b);
+  // piece weight = uniform integer in [lo, hi] (FUN_144bfce70): exact mean of w and of w^1.3 (extract build_codex.py range_avg)
+  function rangeAvg(lo, hi, G) {
+    let a = 0, b = 0, n = 0;
+    for (let w = lo; w <= Math.max(lo, hi); w++) { a += w; b += Math.pow(w, G); n++; }
+    return [a / n, b / n];
+  }
   function levelKey(k) {
     if (!k || ["rock", "count", "size"].every((x) => Math.abs((k[x] || 1) - 1) < 1e-9)) return "0";
     return `${g6(k.rock)}|${g6(k.count)}|${g6(k.size)}`;
@@ -148,10 +158,11 @@
       if (!m || !g.avgPiece) continue;
       const tr = m.qualityEnabled ? t : 1;
       let pieces = 0, voxels = 0, v = 0, lo = null, hi = null;
-      if (g.placedPieces && rk) {
-        const pp = g.placedPieces + (cnt > 1 ? (g.extra || []).reduce((s, e) => s + e[0] * e[1], 0) * (cnt - 1) : 0);
-        const w = (g.placedVoxels / g.placedPieces) * siz;
-        pieces += pp; voxels += pp * w; v += pp * Math.pow(w, G) * m.price * tr * rk.pdf * qf;
+      let pmin = null, pmax = null;
+      if (g.placedPieces && rk) for (const [p, blo, bhi, e, sh] of g.cfg || []) {
+        const pp = p + (cnt > 1 ? e * sh * (cnt - 1) : 0), a = scaledBound(blo, siz), b = scaledBound(bhi, siz), [aw, aw13] = rangeAvg(a, b, G);
+        pieces += pp; voxels += pp * aw; v += pp * aw13 * m.price * tr * rk.pdf * qf;
+        pmin = pmin == null ? a : Math.min(pmin, a); pmax = pmax == null ? b : Math.max(pmax, b);
       }
       const lays = Object.entries(g.layers || {}).filter(([lay]) => rk && rk[lay]);
       for (const [lay, share] of lays) {
@@ -163,8 +174,8 @@
       if (g.layer === "gem") value += v;
       const onlyPlaced = !lays.length, onlyLayer = !g.placedPieces && lays.length;
       gems[g.id] = { pieces, avgPiece: voxels / pieces, value: v, perPiece: v / pieces,
-        minPiece: onlyPlaced && g.minPiece != null ? Math.max(1, Math.round(g.minPiece * siz)) : onlyLayer ? lo : null,
-        maxPiece: onlyPlaced && g.maxPiece != null ? Math.max(1, Math.round(g.maxPiece * siz)) : onlyLayer ? hi : null,
+        minPiece: onlyPlaced ? pmin : onlyLayer ? lo : null,
+        maxPiece: onlyPlaced ? pmax : onlyLayer ? hi : null,
         // extra copies can all pick this mineral: each config adds up to ceil(E x (c - 1)) pieces
         maxCount: g.maxCount != null && cnt > 1 ? g.maxCount + (g.extra || []).reduce((s, e) => s + Math.ceil(e[0] * (cnt - 1) - 1e-9), 0) : g.maxCount };
     }
@@ -197,7 +208,7 @@
     return gemAtFullWeight > 0 ? Math.pow(rough / gemAtFullWeight, 1 / c.gem.GemValueGrowthFactor) : Infinity;
   }
 
-  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, levelKey, stoneOf, gem, breakEvenKeep };
+  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

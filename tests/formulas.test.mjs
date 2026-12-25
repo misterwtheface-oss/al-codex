@@ -95,7 +95,7 @@ const citT = F.stoneOf(AL.calc, cit, cit.soldBy[0], atL(cit, cit.soldBy[0], TOP)
 near("Citrine Ore R1 @Master contents", Math.round(citT.value), 214, 0);
 near("Citrine Ore R1 @Master cost", Math.round(citT.costAvg), 266, 0);
 // placed gems: size x GemSizeScale; extra pieces E x (c - 1) x pick share (FUN_145683ca0); damage pdf and quickening
-const rut = { minerals: [{ id: "Rutile", layer: "gem", avgPiece: 16, placedPieces: 1, placedVoxels: 16, extra: [[2.5, 0.25]] }],
+const rut = { minerals: [{ id: "Rutile", layer: "gem", avgPiece: 16, placedPieces: 1, placedVoxels: 16, extra: [[2.5, 0.25]], cfg: [[1, 16, 16, 2.5, 0.25]] }],
   quickeningChance: 0.1, rock: { "1|2|1.5": { pdf: 0.8, total: { min: 100, mean: 100, max: 100 } } } };
 const rutS = F.stoneOf(AL.calc, rut, { quickAdd: 0.5, costFactor: [1, 1] }, { cost: 1, q: [0, 1, 0, 0, 0, 0], k: { rock: 1, count: 2, size: 1.5, value: 1 } }, MINS);
 near("placed size x GemSizeScale", rutS.gems.Rutile.avgPiece, 24, 1e-9);
@@ -103,6 +103,18 @@ near("extra pieces 1 + 2.5 x 0.25 x (2 - 1)", rutS.gems.Rutile.pieces, 1.625, 1e
 near("quickening 0.1 + merchant 0.5", rutS.quick, 0.6, 1e-9);
 near("placed value = pieces x w^1.3 x price x trade x pdf x (1 + q)", rutS.value,
   1.625 * Math.pow(24, 1.3) * MINS.Rutile.price * (MINS.Rutile.qualityEnabled ? F.expTrade(AL.calc, [0, 1, 0, 0, 0, 0]) : 1) * 0.8 * 1.6, 1e-6);
+// BUY-13: placed piece value = E[w^1.3] over the uniform integer range, not (mean w)^1.3; bounds RoundToInt(b x size)
+near("rangeAvg 14..38 mean w", F.rangeAvg(14, 38, 1.3)[0], 26, 1e-9);
+near("rangeAvg 14..38 E[w^1.3]", F.rangeAvg(14, 38, 1.3)[1], 70.1495, 1e-3);
+near("scaledBound 14 / 38 / 9 / 23 @1.0645", [14, 38, 9, 23].map((b) => F.scaledBound(b, 1.0645)).join(",") === "15,40,10,24" ? 1 : 0, 1, 0);
+{
+  const gz = AL.ores.find((o) => o.id === "Ore_R1_小粒"), ln = gz.soldBy[0];
+  const own = F.stoneOf(AL.calc, gz, ln, atL(gz, ln, ln.licence), MINS), top = F.stoneOf(AL.calc, gz, ln, atL(gz, ln, TOP), MINS);
+  near("Golden Zircon Ore R1 own: Golden Zircon per piece", own.gems.GoldenZircon.perPiece, 70.1495 * 1.6 * 1.2 * 0.80105, 0.01);
+  near("Golden Zircon Ore R1 own contents", own.value, 243.05, 0.01);
+  near("Golden Zircon Ore R1 @Master contents", top.value, 296.27, 0.01);
+  near("Golden Zircon Ore R1 @Master piece 27.5 g (15..40)", top.gems.GoldenZircon.avgPiece, 27.5, 1e-9);
+}
 near("levelKey none", F.levelKey(null) === "0" && F.levelKey({ rock: 1, count: 1, size: 1 }) === "0" ? 1 : 0, 1, 0);
 near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.0038|1.0447|1" ? 1 : 0, 1, 0);
 
