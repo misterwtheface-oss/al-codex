@@ -34,22 +34,27 @@ for f in codex['families']:
 for l in codex['licences']:
     l['icon'] = sh.ver(sh.ship(l['icon'], 'licence', 'lic%d' % l['level'], size=96)) if l['icon'] else None
 
-# seller portraits (BUY-7): the guest sprite's lit lower half; the game draws the upper half as a black silhouette
-def lit_box(src):
-    im = Image.open(os.path.join(X, src)).convert('RGBA')
+# seller portraits (BUY-7): the seated counter sprite (body with the arm layer on top, as BP_ReceptionTable places
+# them), cut to its lit part; the game draws head and shoulders as a black silhouette
+def lit_box(layers):
+    im = Image.open(os.path.join(X, layers[0])).convert('RGBA')
+    for o in layers[1:]:
+        im = Image.alpha_composite(im, Image.open(os.path.join(X, o)).convert('RGBA'))
     a, px = im.getchannel('A'), im.convert('L').point(lambda v: 255 if v > 24 else 0)
     lit = ImageChops.multiply(a.point(lambda v: 255 if v > 128 else 0), px)
     rows = [lit.crop((0, y, im.width, y + 1)).histogram()[255] for y in range(0, im.height, 4)]
     top = next(i * 4 for i, n in enumerate(rows) if n > im.width * 0.03)
-    l, _, r, b = a.crop((0, top, im.width, im.height)).getbbox()
+    l, _, r, b = a.point(lambda v: 255 if v > 8 else 0).crop((0, top, im.width, im.height)).getbbox()  # skip faint alpha noise
     return (l, top, r, top + b)
 
 
 for s_ in codex['sellers']:
-    if s_.get('portrait'):
-        key = s_['portrait'].rsplit('/', 1)[1][:-4].replace('T_Guest_', '').replace('T_', '')
-        s_['portrait'] = sh.ver(sh.ship(s_['portrait'], 'seller', 'p_%x' % zlib.crc32(key.encode()), size=360, quality=82,
-                                        box=lit_box(s_['portrait'])))
+    layers = [p for p in (s_.get('portrait') or []) if p]
+    s_['portrait'] = None
+    if layers:
+        key = layers[0].rsplit('/', 1)[1][:-4]
+        s_['portrait'] = sh.ver(sh.ship(layers[0], 'seller', 'p_%x' % zlib.crc32(key.encode()), size=420, quality=82,
+                                        box=lit_box(layers), over=layers[1:]))
 
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',

@@ -146,7 +146,7 @@ details.fold > summary::-webkit-details-marker { display: none; }
 details.fold[open] > summary > .chev { transform: rotate(-135deg); }
 details.sel { padding: 0; overflow: hidden; }
 details.sel > summary { position: relative; min-height: 84px; padding: 8px 14px 8px 12px; }
-details.sel > summary .pt { position: absolute; right: 0; top: 0; height: 100%; width: 62%; object-fit: cover; object-position: center top; -webkit-mask-image: linear-gradient(to right, transparent, #000 45%); mask-image: linear-gradient(to right, transparent, #000 45%); pointer-events: none; }
+details.sel > summary .pt { position: absolute; right: 0; top: 0; height: 100%; width: 62%; object-fit: cover; object-position: center bottom; -webkit-mask-image: linear-gradient(to right, transparent, #000 45%); mask-image: linear-gradient(to right, transparent, #000 45%); pointer-events: none; }
 details.sel > summary .selt { position: relative; z-index: 1; min-width: 0; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
 details.sel > summary .nm { color: var(--al-parch); font-size: 16px; font-weight: 700; }
 details.sel > summary .sub { margin-top: 3px; }
@@ -157,3 +157,4 @@ details.ln > summary { padding: 10px 2px; }
 details.ln > summary .lnn { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--al-copper); }
 details.ln > .foldb { padding: 0 0 8px; }
 .gi.in { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; margin-right: 5px; }
+details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 5px #000); }
