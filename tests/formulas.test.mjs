@@ -58,5 +58,26 @@ near("gem Rutile price", g.price, 1037, 3);
 near("gem Rutile power", g.power, 3.95, 0.01);
 near("break-even keep", F.breakEvenKeep(C, g.price / Math.pow(2, 1.3), g.price), 0.5);
 
+// BUY-8 / D-029: expected trade at base odds = 1.20; Citrine Ore R1 at its own licence = cost 120 (120-144), value 259
+globalThis.window = {};
+require("../data/data.js");
+const AL = globalThis.window.AL, MINS = Object.fromEntries(AL.minerals.map((m) => [m.id, m]));
+near("expTrade base odds", F.expTrade(AL.calc, [0.277778, 0.277778, 0.277778, 0.111111, 0.055556, 0]), 1.2, 0.0001);
+const atOwn = (o, l) => { const b = l.byLicence.find((x) => x[0] === l.licence); return b ? { cost: b[1], q: b[2] } : { cost: 1, q: o.quality }; };
+const cit = AL.ores.find((o) => o.id === "Ore_R1_晶洞"), citS = F.stoneOf(AL.calc, cit, cit.soldBy[0], atOwn(cit, cit.soldBy[0]), MINS);
+near("Citrine Ore R1 cost", Math.round(citS.costAvg), 120, 0);
+near("Citrine Ore R1 cost max", Math.round(citS.costMax), 144, 0);
+near("Citrine Ore R1 value", Math.round(citS.value), 259, 0);
+// parity with the extract (build_codex.py soldBy[].atOwn) for every stone and line: within 1 coin (rounding)
+let worst = 0, checked = 0;
+for (const o of AL.ores) for (const l of o.soldBy) {
+  if (!l.atOwn) continue;
+  const r = F.stoneOf(AL.calc, o, l, atOwn(o, l), MINS);
+  for (const [a, b] of [[r.value, l.atOwn.valueAvg], [r.costMin, l.atOwn.costMin], [r.costAvg, l.atOwn.costAvg], [r.costMax, l.atOwn.costMax]])
+    if (b != null) worst = Math.max(worst, Math.abs(a - b));
+  checked++;
+}
+near(`parity atOwn (${checked} lines), worst gap`, worst <= 1 ? 0 : worst, 0, 0);
+
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

@@ -106,6 +106,36 @@
     return base * purityF * damageF * o.trade * corruptF * quickF;
   }
 
+  /* 01_ores.md "Quality tiers": chance(tier) = weight / sum of positive weights (FUN_144bfc0a0); the expected trade
+     factor of one odds row q (same order as c.qualities) */
+  function expTrade(c, q) {
+    let s = 0, w = 0;
+    q.forEach((p, i) => { if (p > 0) { s += p * c.qualities[i].trade; w += p; } });
+    return w ? s / w : 1;
+  }
+
+  /* one stone bought from a supply line at one licence (al-codex BUY-8, D-029; extract build_codex.py soldBy[].atOwn):
+     cost = body x cost per g x abundance cost scale x [CostFactor lower, upper], highest x 1.2 for an exposed quality gem
+     (01 "Buying an ore from a merchant (cost)"); value = each gem's expected pieces x oreValue(average piece, pure,
+     undamaged, expected trade at those odds) (01 "Ore value").
+     s = {body, cpv, costFactor}; at = {cost, q}; gems = [{pieces, avgPiece, price, quality (has tiers)}] */
+  function stone(c, s, at, gems) {
+    const t = expTrade(c, at.q);
+    let value = 0;
+    for (const g of gems) if (g.avgPiece) value += g.pieces * oreValue(c, { weight: g.avgPiece, price: g.price, purity: 1, damage: 0, trade: g.quality ? t : 1 });
+    const cf = s.costFactor || [], lo = cf[0] != null ? cf[0] : 1, hi = cf[1] != null ? cf[1] : 1;
+    const k = s.body && s.cpv ? s.body * s.cpv * at.cost : null;
+    return { costMin: k == null ? null : k * lo, costAvg: k == null ? null : (k * (lo + hi)) / 2, costMax: k == null ? null : k * hi * 1.2, value, trade: t };
+  }
+
+  // stone() inputs from the shipped rows: ore o, its supply line entry line (o.soldBy[]), minerals by id
+  function stoneOf(c, o, line, at, MIN) {
+    const gems = o.minerals.filter((g) => g.layer === "gem" && MIN[g.id])
+      .map((g) => ({ pieces: g.pieces || 0, avgPiece: g.avgPiece, price: MIN[g.id].price, quality: MIN[g.id].qualityEnabled }));
+    const cpv = line && line.costPerVoxelOverride != null ? line.costPerVoxelOverride : o.costPerVoxel;
+    return stone(c, { body: o.stone && o.stone.rockEst, cpv, costFactor: line && line.costFactor }, at, gems);
+  }
+
   /* 02_jewelry.md "Gem weight, price and gem power": FT:GetGemSellPriceAndPower after cutting.
      o = {weight (kept), price, purity, damage, trade, power (quality), addend (cut), quickened, score} */
   function gem(c, o) {
@@ -127,7 +157,7 @@
     return gemAtFullWeight > 0 ? Math.pow(rough / gemAtFullWeight, 1 / c.gem.GemValueGrowthFactor) : Infinity;
   }
 
-  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, gem, breakEvenKeep };
+  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, stone, stoneOf, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);
