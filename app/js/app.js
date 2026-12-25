@@ -57,7 +57,9 @@
   const gemTag = (id) => (MIN[id] ? `${gi(MIN[id], "in")}${esc(MIN[id].name)}` : esc(id));
   const mlink = (id) => (MIN[id] ? `<a class="link" href="#/m/${encodeURIComponent(id)}" data-open="m:${esc(id)}">${esc(MIN[id].name)}</a>` : esc(id));
   const olink = (id) => `<a class="link" href="#/o/${encodeURIComponent(id)}" data-open="o:${esc(id)}">${esc(ORE[id].name)}</a>`;
-  const est = (title) => `<span class="est" title="${esc(title || "Rests on a likely code reading")}">est.</span>`;
+  /* est. tag on a number resting on a likely reading; off inside Buying, which carries one page disclaimer instead (D-025) */
+  let quietEst = false;
+  const est = (title) => (quietEst ? "" : `<span class="est" title="${esc(title || "Rests on a likely code reading")}">est.</span>`);
   /* gem size inside a stone (BUY-4, D-021): typical piece weight and its rough value (Common, clean, unquickened) */
   const pieceVal = (id, w) => (MIN[id] && w ? F.oreValue(D.calc, { weight: w, price: MIN[id].price, purity: 1, damage: 0, trade: 1, corrupted: 0, quickened: 0 }) : 0);
   const sizeEstMark = (x) => (x && x.sizeEst ? est("Rock layer: volume estimated from the layer's radius; the noise that shapes it is not decoded") : "");
@@ -374,7 +376,7 @@
     }
     const head = `<span class="lnn">${esc(l.name)}</span>${licBadge(l.licence)}<span class="dim small">${ores.length} stone${ores.length > 1 ? "s" : ""}</span>`;
     return fold("l:" + l.id, "ln" + (licOn(l.licence) ? "" : " dim"), head, ores.map((x) => stoneBlock(l, x, shades, ores.length > 1)).join("")
-      + `<p class="dim small">At the line's own licence. Average contents = its gems sold uncut, average sizes and quality. Torch "only one" = nothing else in this line glows that colour.</p>${evBox([D.ev.buystone, D.ev.size, D.ev.torch])}`);
+      + `<p class="dim small">At the line's own licence. Torch "only one" = nothing else in this line glows that colour.</p>${evBox([D.ev.buystone, D.ev.size, D.ev.torch])}`);
   }
   function sellerCard(id) {
     const s = SELL[id];
@@ -399,7 +401,11 @@
   /* ---------------------------------------------------------------- Buying (BUY-1..3) */
   function viewBuy() {
     const sw = `<div class="ctl"><div class="switch">${[["mineral", "By mineral"], ["seller", "By seller"]].map(([k, n]) => `<button data-buymode="${k}" class="${st.buyMode === k ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
-    return sw + (st.buyMode === "seller" ? buyBySeller() : buyByMineral());
+    quietEst = true;
+    try {
+      return sw + (st.buyMode === "seller" ? buyBySeller() : buyByMineral())
+        + `<p class="dim small">Estimates: stone size, crystal sizes in rock layers, and the cost and contents values built on them come from the stone's base radius, because the game code that shapes each stone is not decoded yet. Contents values assume average sizes and quality, gems sold uncut and clean.</p>`;
+    } finally { quietEst = false; }
   }
   function buyByMineral() {
     const sel = D.minerals.filter((m) => m.sources.length);
