@@ -53,6 +53,10 @@
   const mlink = (id) => (MIN[id] ? `<a class="link" href="#/m/${encodeURIComponent(id)}" data-open="m:${esc(id)}">${esc(MIN[id].name)}</a>` : esc(id));
   const olink = (id) => `<a class="link" href="#/o/${encodeURIComponent(id)}" data-open="o:${esc(id)}">${esc(ORE[id].name)}</a>`;
   const est = (title) => `<span class="est" title="${esc(title || "Rests on a likely code reading")}">est.</span>`;
+  /* gem size inside a stone (BUY-4, D-021): typical piece weight and its rough value (Common, clean, unquickened) */
+  const pieceVal = (id, w) => (MIN[id] && w ? F.oreValue(D.calc, { weight: w, price: MIN[id].price, purity: 1, damage: 0, trade: 1, corrupted: 0, quickened: 0 }) : 0);
+  const sizeEstMark = (x) => (x && x.sizeEst ? est("Rock layer: volume estimated from the layer's radius; the noise that shapes it is not decoded") : "");
+  const pieceTxt = (x) => (x && x.avgPiece ? `${n0(x.avgPiece)} g${sizeEstMark(x)}` : "–");
   const bar = (v, max) => `<div class="bar"><i style="width:${max > 0 ? Math.max(2, (100 * v) / max).toFixed(1) : 0}%"></i></div>`;
   function evBox(list) {
     const seen = new Set(), items = [];
@@ -260,9 +264,10 @@
     if (!m.sources.length) return "";
     const rows = m.sources.slice(0, 6).map((s) => {
       const o = ORE[s.ore];
-      return `<tr class="${licOn(o.firstLicence) ? "" : "dim"}"><td>${olink(o.id)}<div class="small dim">${esc(sellersOf(o).join(", "))}</div></td><td class="n">${pct(s.chance)}</td><td class="n">${licBadge(o.firstLicence)}</td></tr>`;
+      return `<tr class="${licOn(o.firstLicence) ? "" : "dim"}"><td>${olink(o.id)}<div class="small dim">${esc(sellersOf(o).join(", "))}</div></td><td class="n">${pct(s.chance)}</td><td class="n">${pieceTxt(s)}</td><td class="n">${licBadge(o.firstLicence)}</td></tr>`;
     }).join("");
-    return `<div class="win"><div class="title">Where to buy</div><table class="kv"><tr><th>Stone</th><th class="n">Holds it</th><th class="n">From</th></tr>${rows}</table>`
+    return `<div class="win"><div class="title">Where to buy</div><table class="kv"><tr><th>Stone</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">From</th></tr>${rows}</table>`
+      + `<p class="dim small">Piece = typical weight of one ${esc(m.name)} in that stone.</p>${evBox([D.ev.size])}`
       + (m.sources.length > 6 || true ? `<p><a class="link" href="#/buy" data-buy="${esc(m.id)}">Show all ${m.sources.length} stones in Buying</a></p>` : "") + `</div>`;
   }
   function sellersOf(o) {
@@ -293,7 +298,9 @@
         + (o.corruptionChance ? `<tr><td>Corruption chance</td><td class="n">${pct(o.corruptionChance)}</td></tr>` : "")
         + (o.riskChance != null ? `<tr><td>Chance a gem sits in a rock it cannot leave cleanly</td><td class="n">${pct(o.riskChance)}</td></tr>` : "")
         + `</table></div>`;
-      h += `<div class="win"><div class="title">Gems inside</div><table class="kv">${gems.map((g) => `<tr><td>${mlink(g.id)}${bar(g.chance, gmax)}</td><td class="n">${pct(g.chance)}</td></tr>`).join("") || `<tr><td class="dim">None</td></tr>`}</table>`
+      const vmax = Math.max(0, ...gems.map((g) => pieceVal(g.id, g.avgPiece)));
+      h += `<div class="win"><div class="title">Gems inside</div><table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}${bar(g.chance, gmax)}</td><td class="n">${pct(g.chance)}</td><td class="n">${pieceTxt(g)}${g.pieces ? `<div class="small dim">×${trim(g.pieces / g.chance, 1)}</div>` : ""}</td><td class="n">${g.avgPiece ? n0(pieceVal(g.id, g.avgPiece)) + bar(pieceVal(g.id, g.avgPiece), vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">None</td></tr>`}</table>`
+        + `<p class="dim small">Piece = typical weight of one gem; ×n = pieces when the stone has it. Rough value = one typical piece sold uncut (Common, clean).</p>${evBox([D.ev.size])}`
         + `<h3>Host rock</h3><table class="kv">${hosts.map((g) => `<tr><td>${mlink(g.id)}</td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table></div>`;
       h += `<div class="win"><div class="title">Sold by</div><table class="kv">${o.soldBy.map((s) => `<tr class="${licOn(s.licence) ? "" : "dim"}"><td><a class="link" href="#/s/${encodeURIComponent(s.merchant)}" data-open="s:${esc(s.merchant)}">${esc(s.merchantName)}</a> <span class="dim small">${esc(s.lineName)}</span></td><td class="n">${pct(s.share)} of line</td><td class="n">${licBadge(s.licence)}</td></tr>`).join("")}`
         + o.auction.map((a) => `<tr class="${licOn(a.min) ? "" : "dim"}"><td>Auction <span class="dim small">${esc(a.hall)}</span></td><td></td><td class="n">${licBadge(a.min)}</td></tr>`).join("") + `</table>${evBox([o.ev])}</div>`;
@@ -303,13 +310,19 @@
     };
     return { title: esc(o.name), render };
   }
+  function lineSizes(l) {
+    const g = (l.gemSizes || []).filter((x) => MIN[x.id]);
+    if (!g.length) return "";
+    const vmax = Math.max(0, ...g.map((x) => pieceVal(x.id, x.avgPiece)));
+    return `<table class="kv"><tr><th>Gem</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${g.map((x) => `<tr><td>${mlink(x.id)} <span class="dim small">${pct(x.chance)} of stones</span></td><td class="n">${pieceTxt(x)}</td><td class="n">${n0(pieceVal(x.id, x.avgPiece))}${bar(pieceVal(x.id, x.avgPiece), vmax)}</td></tr>`).join("")}</table>`;
+  }
   function lineBlock(l) {
     const smax = Math.max(0, ...l.ores.map((x) => x.share));
     return `<h3 class="${licOn(l.licence) ? "" : "dim"}">${esc(l.name)} · ${licBadge(l.licence)}</h3><ul class="rows">${l.ores.map((x) => {
       const o = ORE[x.ore];
       const gems = o.minerals.filter((g) => g.layer === "gem").sort((a, b) => b.chance - a.chance).slice(0, 4).map((g) => mname(g.id));
       return `<li class="row" data-open="o:${esc(o.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(o.name)}</div><div class="sub">${esc(gems.join(", ") || "no gems")}</div></div><div class="val">${pct(x.share)}${bar(x.share, smax)}</div></li>`;
-    }).join("")}</ul>`;
+    }).join("")}</ul>${lineSizes(l)}`;
   }
   function sellerCard(id) {
     const s = SELL[id];
@@ -349,16 +362,16 @@
       const o = ORE[s.ore];
       const where = o.soldBy.filter((x) => licOn(x.licence)).map((x) => ({ l: x.licence, t: `${x.merchantName} · ${x.lineName}` }))
         .concat(o.auction.filter((a) => licOn(a.min)).map((a) => ({ l: a.min, t: `Auction · ${a.hall}` })));
-      if (where.length) rows.push({ o, s, where, l: Math.min(...where.map((w) => w.l || 99)) });
+      if (where.length) rows.push({ o, s, where, l: Math.min(...where.map((w) => w.l || 99)), v: pieceVal(m.id, s.avgPiece) });
     }
     rows.sort((a, b) => b.s.chance - a.s.chance || a.l - b.l);
     const cmax = Math.max(0, ...rows.map((r) => r.s.chance));
     const list = rows.length
-      ? `<ul class="rows">${rows.map((r) => `<li class="row" data-open="o:${esc(r.o.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(r.o.name)}</div>${r.where.map((w) => `<div class="sub">${licBadge(w.l)} ${esc(w.t)}</div>`).join("")}</div><div class="val">${pct(r.s.chance)}${bar(r.s.chance, cmax)}<div class="small dim">holds it</div></div></li>`).join("")}</ul>`
+      ? `<ul class="rows">${rows.map((r) => `<li class="row" data-open="o:${esc(r.o.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(r.o.name)}</div>${r.where.map((w) => `<div class="sub">${licBadge(w.l)} ${esc(w.t)}</div>`).join("")}</div><div class="val">${pct(r.s.chance)}${bar(r.s.chance, cmax)}<div class="small dim">holds it</div>${r.s.avgPiece ? `<div class="small">${pieceTxt(r.s)} · ${n0(r.v)}</div>` : ""}</div></li>`).join("")}</ul>`
       : `<p>No stone with ${esc(m.name)} at the licences you chose. First sold at ${licBadge(m.firstLicence)}.</p>`;
     return `<div class="ctl"><label>Mineral<select data-set="buyMineral">${opts}</select></label></div>`
       + `<p class="small"><a class="link" href="#/m/${encodeURIComponent(m.id)}" data-open="m:${esc(m.id)}">Open ${esc(m.name)} in the codex</a></p>` + list
-      + `<p class="dim small">"Holds it" = chance a stone of that kind contains ${esc(m.name)} at all.</p>`;
+      + `<p class="dim small">"Holds it" = chance a stone of that kind contains ${esc(m.name)} at all. Below: typical weight of one piece · its rough value (Common, clean).</p>${evBox([D.ev.size])}`;
   }
   function buyBySeller() {
     let h = "";
@@ -422,7 +435,7 @@
   function stoneTakers(o) {
     const gems = o.minerals.filter((g) => takersOf(g.id).length).sort((a, b) => b.chance - a.chance);
     if (!gems.length) return "";
-    return `<table class="kv"><tr><th>Mineral</th><th class="n">Holds it</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${takersOf(g.id).map((x) => `${custLink(x.c)} <span class="dim">${pct(x.p)}</span>`).join(" · ")}</div></td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table>`;
+    return `<table class="kv"><tr><th>Mineral</th><th class="n">Holds it</th><th class="n">Piece</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${takersOf(g.id).map((x) => `${custLink(x.c)} <span class="dim">${pct(x.p)}</span>`).join(" · ")}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${pieceTxt(g)}</td></tr>`).join("")}</table>`;
   }
   function sellByStone() {
     const open = D.ores.filter((o) => (o.soldBy.some((x) => licOn(x.licence)) || o.auction.some((a) => licOn(a.min))) && o.minerals.some((g) => takersOf(g.id).length))

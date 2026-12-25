@@ -38,6 +38,9 @@ KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color',
 minerals = [{k: m[k] for k in KEEP_M if k in m} for m in codex['minerals']]
 used_ores = {s['ore'] for m in minerals for s in m['sources']}
 ores = codex['ores']
+for o in ores:  # the app reads avgPiece / maxPiece / pieces / sizeEst; sizeBasis and countEst stay in the extract
+    for m in o['minerals']:
+        m.pop('sizeBasis', None); m.pop('countEst', None)
 
 data = {
     'gameBuild': codex['gameBuild'],
