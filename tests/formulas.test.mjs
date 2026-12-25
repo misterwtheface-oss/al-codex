@@ -63,21 +63,31 @@ globalThis.window = {};
 require("../data/data.js");
 const AL = globalThis.window.AL, MINS = Object.fromEntries(AL.minerals.map((m) => [m.id, m]));
 near("expTrade base odds", F.expTrade(AL.calc, [0.277778, 0.277778, 0.277778, 0.111111, 0.055556, 0]), 1.2, 0.0001);
-const atOwn = (o, l) => { const b = l.byLicence.find((x) => x[0] === l.licence); return b ? { cost: b[1], q: b[2] } : { cost: 1, q: o.quality }; };
+const atL = (o, l, L) => { const b = l.byLicence.find((x) => x[0] === L); return b ? { cost: b[1], q: b[2], k: b[3] } : { cost: 1, q: o.quality, k: null }; };
+const atOwn = (o, l) => atL(o, l, l.licence);
+const TOP = Math.max(...AL.licences.map((x) => x.level));
 const cit = AL.ores.find((o) => o.id === "Ore_R1_晶洞"), citS = F.stoneOf(AL.calc, cit, cit.soldBy[0], atOwn(cit, cit.soldBy[0]), MINS);
 near("Citrine Ore R1 cost", Math.round(citS.costAvg), 120, 0);
 near("Citrine Ore R1 cost max", Math.round(citS.costMax), 144, 0);
 near("Citrine Ore R1 value", Math.round(citS.value), 259, 0);
-// parity with the extract (build_codex.py soldBy[].atOwn) for every stone and line: within 1 coin (rounding)
-let worst = 0, checked = 0;
-for (const o of AL.ores) for (const l of o.soldBy) {
-  if (!l.atOwn) continue;
-  const r = F.stoneOf(AL.calc, o, l, atOwn(o, l), MINS);
-  for (const [a, b] of [[r.value, l.atOwn.valueAvg], [r.costMin, l.atOwn.costMin], [r.costAvg, l.atOwn.costAvg], [r.costMax, l.atOwn.costMax]])
-    if (b != null) worst = Math.max(worst, Math.abs(a - b));
-  checked++;
+// parity with the extract (build_codex.py stone_at -> soldBy[].atOwn / atTop) for every stone and line: within 1 coin
+for (const [key, lic] of [["atOwn", (l) => l.licence], ["atTop", (l) => Math.max(l.licence || 1, TOP)]]) {
+  let worst = 0, checked = 0;
+  for (const o of AL.ores) for (const l of o.soldBy) {
+    if (!l[key]) continue;
+    const r = F.stoneOf(AL.calc, o, l, atL(o, l, lic(l)), MINS), e = l[key];
+    for (const [a, b] of [[r.value, e.valueAvg], [r.costMin, e.costMin], [r.costAvg, e.costAvg], [r.costMax, e.costMax]])
+      if (b != null) worst = Math.max(worst, Math.abs(a - b));
+    checked++;
+  }
+  near(`parity ${key} (${checked} lines), worst gap`, worst <= 1 ? 0 : worst, 0, 0);
 }
-near(`parity atOwn (${checked} lines), worst gap`, worst <= 1 ? 0 : worst, 0, 0);
+// BUY-10 scaling (01 "Abundance scaling of size and count"): Citrine Ore R1 at Master: shell x size x count, rock x1.0075
+const citT = F.stoneOf(AL.calc, cit, cit.soldBy[0], atL(cit, cit.soldBy[0], TOP), MINS);
+near("Citrine Ore R1 @Master value", Math.round(citT.value), 326, 0);
+near("Citrine Ore R1 @Master cost", Math.round(citT.costAvg), 262, 0);
+near("placed size x GemSizeScale", F.stoneOf(AL.calc, { minerals: [{ id: "Rutile", layer: "gem", avgPiece: 16, placedPieces: 1, placedVoxels: 16 }], stone: null }, null,
+  { cost: 1, q: [0, 1, 0, 0, 0, 0], k: { rock: 1, count: 2, size: 1.5, value: 1 } }, MINS).gems.Rutile.avgPiece, 24, 1e-9);
 
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

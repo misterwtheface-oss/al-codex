@@ -19,14 +19,16 @@
   /* ---------------------------------------------------------------- state (BUY-3 licences, loadout) */
   const KEY = "al-codex-v1";
   const blankSlots = () => D.slots.map(() => ({ gem: "", power: REF.power }));
-  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", basis: "top", buyMode: "mineral", buyMineral: "", sellMode: "customers", sellOre: "", fold: {}, jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
+  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", top: 9, basis: "top", buyMode: "mineral", buyMineral: "", sellMode: "customers", sellOre: "", fold: {}, jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* fresh */ }
   if (!st.fold || typeof st.fold !== "object") st.fold = {};
+  if (Array.isArray(st.lic)) { const i = st.lic.lastIndexOf(true); st.top = i >= 0 ? i + 1 : 1; delete st.lic; } // checkboxes -> one licence (D-030)
+  st.top = Math.min(Math.max(+st.top || D.licences.length, 1), D.licences.length);
   if (st.buyMode === "torch") st.buyMode = "seller"; // Torch colours tab folded into By seller (D-024)
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } };
-  const licOn = (l) => l == null || !!st.lic[l - 1];
+  const licOn = (l) => l == null || l <= st.top;
 
   /* ---------------------------------------------------------------- format helpers */
   const ROLE = { gem: "Gem", waste: "Waste rock", decoy: "Decoy", metal: "Metal", valuable: "Sold as ore" };
@@ -61,28 +63,27 @@
   /* value basis (D-029): every price and value uses the quality odds and cost scale of one licence per supply line:
      the highest licence turned on (default) or the line's own licence; never below the line's own */
   const basisLic = (s) => (st.basis === "own" ? s.licence || 1 : Math.max(s.licence || 1, topLic()));
-  const lineAt = (o, s) => { const L = basisLic(s), b = (s.byLicence || []).find((x) => x[0] === L); return b ? { lic: L, cost: b[1], q: b[2] } : { lic: L, cost: 1, q: o.quality }; };
+  const lineAt = (o, s) => { const L = basisLic(s), b = (s.byLicence || []).find((x) => x[0] === L); return b ? { lic: L, cost: b[1], q: b[2], k: b[3] || null } : { lic: L, cost: 1, q: o.quality, k: null }; };
   const oreLine = (o) => o.soldBy.find((s) => licOn(s.licence)) || o.soldBy[0] || null;
-  const oreAt = (o) => { const ln = oreLine(o); return ln ? lineAt(o, ln) : { lic: null, cost: 1, q: o.quality }; };
-  /* one average piece sold uncut (pure, undamaged) at the expected quality of those odds */
-  const pieceVal = (id, w, at) => (MIN[id] && w ? F.oreValue(D.calc, { weight: w, price: MIN[id].price, purity: 1, damage: 0, trade: MIN[id].qualityEnabled ? F.expTrade(D.calc, at.q) : 1, corrupted: 0, quickened: 0 }) : 0);
+  const oreAt = (o) => { const ln = oreLine(o); return ln ? lineAt(o, ln) : { lic: null, cost: 1, q: o.quality, k: null }; };
+  /* a stone at the basis licence of a supply line (BUY-10): cost, value, and each mineral's size, count and value with
+     the licence's size / count / rock scales (formulas.js stoneOf); x(g) = the mineral row with those numbers */
+  function atStone(o, s) {
+    const ln = s || oreLine(o), at = ln ? lineAt(o, ln) : oreAt(o), r = F.stoneOf(D.calc, o, ln, at, MIN);
+    const x = (g) => { const v = r.gems[g.id]; return v ? Object.assign({}, g, { avgPiece: v.avgPiece, perPiece: v.perPiece, minPiece: v.minPiece != null ? v.minPiece : g.minPiece, maxPiece: v.maxPiece != null ? v.maxPiece : g.maxPiece }) : g; };
+    return { at, r, x };
+  }
   const pieceTxt = (x) => (x && x.avgPiece ? `${n0(x.avgPiece)} g` : "–");
   /* ranges (BUY-5): placed gems carry decoded min / max; rock layers stay one estimate */
   const rangeTxt = (x) => (!x || !x.avgPiece ? "–" : x.sizeEst || x.minPiece == null || x.minPiece === x.maxPiece ? pieceTxt(x)
     : `${n0(x.avgPiece)} g<div class="small dim">${n0(x.minPiece)}–${n0(x.maxPiece)}</div>`);
   const countTxt = (x) => (x.minCount == null || x.sizeEst ? "" : x.minCount === x.maxCount ? `×${x.maxCount}` : `×${x.minCount}–${x.maxCount}`);
-  const topLic = () => { for (let i = st.lic.length; i > 0; i--) if (st.lic[i - 1]) return i; return 1; };
+  const topLic = () => st.top;
   /* Torch (BUY-6): the glow colour and the game's colour name; colourless rocks never glow */
   const swatch = (m) => (m && m.torchVisible ? `<i class="sw" style="background:${m.torchHex};color:${m.torchHex}"></i>` : "");
   const torchTxt = (id) => { const m = MIN[id]; return !m || m.shade == null ? "–" : m.torchVisible ? `${swatch(m)}${esc(m.shade)}` : `<span class="dim">no glow</span>`; };
   const bar = (v, max) => `<div class="bar"><i style="width:${max > 0 ? Math.max(2, (100 * v) / max).toFixed(1) : 0}%"></i></div>`;
-  function licSummary() {
-    const on = st.lic.map((v, i) => (v ? i + 1 : 0)).filter(Boolean);
-    if (on.length === st.lic.length) return "All licences";
-    if (!on.length) return "No licences";
-    const prefix = on.every((l, i) => l === i + 1);
-    return prefix ? "Up to " + licShort(on[on.length - 1]) : on.length + " licences on";
-  }
+  const licSummary = () => (LIC[st.top] ? LIC[st.top].name : "Licence");
 
   /* ---------------------------------------------------------------- overlay stack with layer-aware Back (UI-1) */
   const ovRoot = $("#overlay-root");
@@ -295,15 +296,15 @@
     const o = ORE[id];
     if (!o) return null;
     const render = () => {
-      const oat = oreAt(o), gv = (g) => pieceVal(g.id, g.avgPiece, oat);
-      const gems = o.minerals.filter((x) => x.layer === "gem").sort((a, b) => b.chance - a.chance || gv(b) - gv(a));
+      const SA = atStone(o), oat = SA.at, gv = (g) => g.perPiece || 0;
+      const gems = o.minerals.filter((x) => x.layer === "gem").map(SA.x).sort((a, b) => b.chance - a.chance || gv(b) - gv(a));
       const hosts = o.minerals.filter((x) => x.layer === "host").sort((a, b) => b.chance - a.chance);
       const gmax = Math.max(0, ...gems.map((g) => g.chance));
       let h = "";
       const S = o.stone;
       h += `<div class="win"><div class="title">Stone</div><table class="kv">`
-        + (S && S.rockEst ? `<tr><td>Stone body</td><td class="n">≈ ${n0(S.rockEst)} g</td></tr>` : "")
-        + (S && S.placedMax ? `<tr><td>Placed gems, all together</td><td class="n">${n0(S.placedAvg)} g<div class="small dim">${n0(S.placedMin)}–${n0(S.placedMax)}</div></td></tr>` : "")
+        + (SA.r.body ? `<tr><td>Stone body</td><td class="n">≈ ${n0(SA.r.body)} g</td></tr>` : "")
+        + (S && S.placedMax ? `<tr><td>Placed gems, all together</td><td class="n">${n0(S.placedAvg * SA.r.placedScale.count * SA.r.placedScale.size)} g<div class="small dim">${n0(S.placedMin * SA.r.placedScale.size)}–${n0(S.placedMax * SA.r.placedScale.size)}</div></td></tr>` : "")
         + `<tr><td>Relic chance</td><td class="n">${pct(o.relicChance)}</td></tr><tr><td>Quickening chance</td><td class="n">${pct(o.quickeningChance)}</td></tr>`
         + (o.corruptionChance ? `<tr><td>Corruption chance</td><td class="n">${pct(o.corruptionChance)}</td></tr>` : "")
         + (o.riskChance != null ? `<tr><td>Chance a gem sits in a rock it cannot leave cleanly</td><td class="n">${pct(o.riskChance)}</td></tr>` : "")
@@ -344,10 +345,9 @@
     return `${swatch(m)}${esc(m.shade)}${also.length ? ` <span class="dim">· also ${esc(also.map(mname).join(", "))}</span>` : ""}`;
   }
   function stoneBlock(l, x, shades, many) {
-    const o = ORE[x.ore], s = o.soldBy.find((y) => y.line === l.id), at = s ? lineAt(o, s) : oreAt(o);
-    const r = F.stoneOf(D.calc, o, s, at, MIN);
+    const o = ORE[x.ore], s = o.soldBy.find((y) => y.line === l.id), SA = atStone(o, s), r = SA.r;
     const a = { costMin: r.costMin == null ? null : Math.round(r.costMin), costAvg: r.costAvg == null ? null : Math.round(r.costAvg), costMax: r.costMax == null ? null : Math.round(r.costMax), valueAvg: Math.round(r.value) };
-    const gems = o.minerals.filter((g) => g.layer === "gem").map((g) => ({ g, v: pieceVal(g.id, g.avgPiece, at) }))
+    const gems = o.minerals.filter((g) => g.layer === "gem").map((g) => ({ g: SA.x(g), v: SA.x(g).perPiece || 0 }))
       .sort((p, q) => q.g.chance - p.g.chance || q.v - p.v);
     const glowHosts = o.minerals.filter((g) => g.layer === "host" && MIN[g.id] && MIN[g.id].torchVisible);
     const vmax = Math.max(0, ...gems.map((r) => r.v));
@@ -407,12 +407,12 @@
       const o = ORE[s.ore];
       const where = o.soldBy.filter((x) => licOn(x.licence)).map((x) => ({ l: x.licence, t: `${x.merchantName} · ${x.lineName}` }))
         .concat(o.auction.filter((a) => licOn(a.min)).map((a) => ({ l: a.min, t: `Auction · ${a.hall}` })));
-      if (where.length) rows.push({ o, s, where, l: Math.min(...where.map((w) => w.l || 99)), v: pieceVal(m.id, s.avgPiece, oreAt(o)) });
+      if (where.length) rows.push({ o, s, where, l: Math.min(...where.map((w) => w.l || 99)), g: atStone(o).r.gems[m.id] });
     }
     rows.sort((a, b) => b.s.chance - a.s.chance || a.l - b.l);
     const cmax = Math.max(0, ...rows.map((r) => r.s.chance));
     const list = rows.length
-      ? `<ul class="rows">${rows.map((r) => `<li class="row" data-open="o:${esc(r.o.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(r.o.name)}</div>${r.where.map((w) => `<div class="sub">${licBadge(w.l)} ${esc(w.t)}</div>`).join("")}</div><div class="val">${pct(r.s.chance)}${bar(r.s.chance, cmax)}<div class="small dim">holds it</div>${r.s.avgPiece ? `<div class="small">${pieceTxt(r.s)} · ${n0(r.v)}</div>` : ""}</div></li>`).join("")}</ul>`
+      ? `<ul class="rows">${rows.map((r) => `<li class="row" data-open="o:${esc(r.o.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(r.o.name)}</div>${r.where.map((w) => `<div class="sub">${licBadge(w.l)} ${esc(w.t)}</div>`).join("")}</div><div class="val">${pct(r.s.chance)}${bar(r.s.chance, cmax)}<div class="small dim">holds it</div>${r.g ? `<div class="small">${pieceTxt(Object.assign({}, r.s, { avgPiece: r.g.avgPiece }))} · ${n0(r.g.perPiece)}</div>` : ""}</div></li>`).join("")}</ul>`
       : `<p>No stone with ${esc(m.name)} at the licences you chose. First sold at ${licBadge(m.firstLicence)}.</p>`;
     return `<div class="ctl"><label>Mineral<select data-set="buyMineral">${opts}</select></label></div>`
       + `<p class="small"><a class="link" href="#/m/${encodeURIComponent(m.id)}" data-open="m:${esc(m.id)}">Open ${esc(m.name)} in the codex</a></p>` + list
@@ -482,7 +482,7 @@
       + `</table></div>`;
   }
   function stoneTakers(o) {
-    const gems = o.minerals.filter((g) => takersOf(g.id).length).sort((a, b) => b.chance - a.chance);
+    const SA = atStone(o), gems = o.minerals.filter((g) => takersOf(g.id).length).map(SA.x).sort((a, b) => b.chance - a.chance);
     if (!gems.length) return "";
     return `<table class="kv"><tr><th>Mineral</th><th class="n">Holds it</th><th class="n">Piece</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${takersOf(g.id).map((x) => `${custLink(x.c)} <span class="dim">${pct(x.p)}</span>`).join(" · ")}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${pieceTxt(g)}</td></tr>`).join("")}</table>`;
   }
@@ -757,18 +757,14 @@
   /* licence tiers (BUY-3) */
   $("#lic").addEventListener("click", () => openOv({
     title: "Licences",
-    render: () => `<div class="ctl"><label>Use everything up to<select data-upto><option value="">Choose a licence</option>${D.licences.map((l) => `<option value="${l.level}">${esc(l.name)}</option>`).join("")}</select></label></div>`
-      + `<div class="lic-list">${D.licences.map((l, i) => `<label><input type="checkbox" data-l="${i}"${st.lic[i] ? " checked" : ""}>${l.icon ? `<img src="${l.icon}" alt="">` : "<span></span>"}<span style="color:${l.color}">${esc(l.name)}</span></label>`).join("")}</div>`
-      + `<p><button class="btn" data-all>Turn on all licences</button></p>`
-      + `<div class="ctl"><label>Prices and quality at<select data-basis>${[["top", "Highest licence turned on"], ["own", "Each stone's own licence"]].map(([k, n]) => `<option value="${k}"${st.basis === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>`,
+    render: () => `<div class="ctl"><label>My licence<select data-top>${D.licences.map((l) => `<option value="${l.level}"${l.level === st.top ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label></div>`
+      + `<div class="ctl"><label>Prices and quality at<select data-basis>${[["top", "My licence"], ["own", "Each stone's own licence"]].map(([k, n]) => `<option value="${k}"${st.basis === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>`,
     bind: (el) => {
       el.addEventListener("change", (e) => {
-        if (e.target.dataset.l != null) st.lic[+e.target.dataset.l] = e.target.checked;
-        if (e.target.dataset.upto != null && e.target.value) st.lic = D.licences.map((l) => l.level <= +e.target.value);
+        if (e.target.dataset.top != null) st.top = +e.target.value;
         if (e.target.dataset.basis != null) st.basis = e.target.value;
         persist(); render(); drawOv(true);
       });
-      el.addEventListener("click", (e) => { if (e.target.closest("[data-all]")) { st.lic = st.lic.map(() => true); persist(); render(); drawOv(true); } });
     },
   }));
 
