@@ -19,8 +19,9 @@
   /* ---------------------------------------------------------------- state (BUY-3 licences, loadout) */
   const KEY = "al-codex-v1";
   const blankSlots = () => D.slots.map(() => ({ gem: "", power: REF.power }));
-  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", buyMode: "mineral", buyMineral: "", torchOre: "", sellMode: "customers", sellOre: "", jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
+  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", buyMode: "mineral", buyMineral: "", torchOre: "", sellMode: "customers", sellOre: "", fold: {}, jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* fresh */ }
+  if (!st.fold || typeof st.fold !== "object") st.fold = {};
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } };
@@ -48,8 +49,11 @@
     const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
     return lum < 0.28 ? "#8d857c" : hex;
   }
-  const gi = (m) => `<i class="gi" style="--m:url('${abs(FAM[m.family].icon)}');--c:${tint(m.color)}" aria-hidden="true"></i>`;
+  const gi = (m, cls) => `<i class="gi${cls ? " " + cls : ""}" style="--m:url('${abs(FAM[m.family].icon)}');--c:${tint(m.color)}" aria-hidden="true"></i>`;
   const mname = (id) => (MIN[id] ? MIN[id].name : id);
+  /* collapsible block (BUY-7): open state kept per key in st.fold, so a re-render keeps what the user opened */
+  const fold = (key, cls, head, body) => `<details class="fold ${cls}" data-fold="${esc(key)}"${st.fold[key] ? " open" : ""}><summary>${head}<i class="chev" aria-hidden="true"></i></summary><div class="foldb">${body}</div></details>`;
+  const gemTag = (id) => (MIN[id] ? `${gi(MIN[id], "in")}${esc(MIN[id].name)}` : esc(id));
   const mlink = (id) => (MIN[id] ? `<a class="link" href="#/m/${encodeURIComponent(id)}" data-open="m:${esc(id)}">${esc(MIN[id].name)}</a>` : esc(id));
   const olink = (id) => `<a class="link" href="#/o/${encodeURIComponent(id)}" data-open="o:${esc(id)}">${esc(ORE[id].name)}</a>`;
   const est = (title) => `<span class="est" title="${esc(title || "Rests on a likely code reading")}">est.</span>`;
@@ -341,15 +345,16 @@
     const g = (l.gemSizes || []).filter((x) => MIN[x.id]);
     if (!g.length) return "";
     const vmax = Math.max(0, ...g.map((x) => pieceVal(x.id, x.avgPiece)));
-    return `<table class="kv"><tr><th>Gem</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${g.map((x) => `<tr><td>${mlink(x.id)} <span class="dim small">${pct(x.chance)} of stones</span></td><td class="n">${rangeTxt(x)}</td><td class="n">${n0(pieceVal(x.id, x.avgPiece))}${bar(pieceVal(x.id, x.avgPiece), vmax)}</td></tr>`).join("")}</table>`;
+    return `<table class="kv"><tr><th>Gem</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${g.map((x) => `<tr><td>${gi(MIN[x.id], "in")}${mlink(x.id)} <span class="dim small">${pct(x.chance)} of stones</span></td><td class="n">${rangeTxt(x)}</td><td class="n">${n0(pieceVal(x.id, x.avgPiece))}${bar(pieceVal(x.id, x.avgPiece), vmax)}</td></tr>`).join("")}</table>`;
   }
   function lineBlock(l) {
     const smax = Math.max(0, ...l.ores.map((x) => x.share));
-    return `<h3 class="${licOn(l.licence) ? "" : "dim"}">${esc(l.name)} · ${licBadge(l.licence)}</h3><ul class="rows">${l.ores.map((x) => {
+    const head = `<span class="lnn">${esc(l.name)}</span>${licBadge(l.licence)}<span class="dim small">${l.ores.length} stone${l.ores.length > 1 ? "s" : ""}</span>`;
+    return fold("l:" + l.id, "ln" + (licOn(l.licence) ? "" : " dim"), head, `<ul class="rows">${l.ores.map((x) => {
       const o = ORE[x.ore];
-      const gems = o.minerals.filter((g) => g.layer === "gem").sort((a, b) => b.chance - a.chance).slice(0, 4).map((g) => mname(g.id));
-      return `<li class="row" data-open="o:${esc(o.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(o.name)}</div><div class="sub">${esc(gems.join(", ") || "no gems")}</div></div><div class="val">${pct(x.share)}${bar(x.share, smax)}</div></li>`;
-    }).join("")}</ul>${lineSizes(l)}`;
+      const gems = o.minerals.filter((g) => g.layer === "gem").sort((a, b) => b.chance - a.chance).slice(0, 4).map((g) => gemTag(g.id));
+      return `<li class="row" data-open="o:${esc(o.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(o.name)}</div><div class="sub">${gems.join(", ") || "no gems"}</div></div><div class="val">${pct(x.share)}${bar(x.share, smax)}</div></li>`;
+    }).join("")}</ul>${lineSizes(l)}`);
   }
   function sellerCard(id) {
     const s = SELL[id];
@@ -431,22 +436,26 @@
       + `<p class="small"><a class="link" href="#/m/${encodeURIComponent(m.id)}" data-open="m:${esc(m.id)}">Open ${esc(m.name)} in the codex</a></p>` + list
       + `<p class="dim small">"Holds it" = chance a stone of that kind contains ${esc(m.name)} at all. Below: typical weight of one piece · its rough value (Common, clean).</p>${evBox([D.ev.size])}`;
   }
+  /* By seller (BUY-7): one header per seller with the lit half of their guest sprite; supply lines fold under it */
   function buyBySeller() {
     let h = "";
     for (const s of D.sellers) {
       const lines = s.lines.filter((l) => licOn(l.licence));
       if (!lines.length) continue;
-      h += `<div class="win"><div class="title"><a class="link" href="#/s/${encodeURIComponent(s.id)}" data-open="s:${esc(s.id)}">${esc(s.name)}</a></div>${lines.map(lineBlock).join("")}</div>`;
+      const head = `${s.portrait ? `<img class="pt" src="${esc(s.portrait)}" alt="" loading="lazy">` : ""}<div class="selt"><div class="nm">${esc(s.name)}</div><div class="sub">${licBadge(lines[0].licence)}${lines.length > 1 ? ` – ${licBadge(lines[lines.length - 1].licence)}` : ""}</div></div>`;
+      h += fold("s:" + s.id, "sel win", head, lines.map(lineBlock).join("")
+        + `<p class="small"><a class="link" href="#/s/${encodeURIComponent(s.id)}" data-open="s:${esc(s.id)}">Open ${esc(s.name)}</a></p>`);
     }
     const auc = D.auctions.filter((a) => a.licences.some(licOn));
     if (auc.length) {
-      h += `<div class="win"><div class="title">Auctions</div>${auc.map((a) => `<h3>${esc(a.name)} · ${a.licences.filter(licOn).map(licBadge).join(" ")}</h3><ul class="rows">${a.ores.filter((id) => ORE[id].auction.some((x) => x.hall === a.name && licOn(x.min))).map((id) => {
+      h += fold("s:auctions", "sel win", `<div class="selt"><div class="nm">Auctions</div></div>`, auc.map((a) => fold("l:auc:" + a.name, "ln",
+        `<span class="lnn">${esc(a.name)}</span>${a.licences.filter(licOn).map(licBadge).join(" ")}`, `<ul class="rows">${a.ores.filter((id) => ORE[id].auction.some((x) => x.hall === a.name && licOn(x.min))).map((id) => {
         const o = ORE[id];
-        const gems = o.minerals.filter((g) => g.layer === "gem").sort((x, y) => y.chance - x.chance).slice(0, 4).map((g) => mname(g.id));
-        return `<li class="row" data-open="o:${esc(id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(o.name)}</div><div class="sub">${esc(gems.join(", "))}</div></div><div class="val small">${licBadge(o.auction.find((x) => x.hall === a.name).min)}</div></li>`;
-      }).join("")}</ul>`).join("")}</div>`;
+        const gems = o.minerals.filter((g) => g.layer === "gem").sort((x, y) => y.chance - x.chance).slice(0, 4).map((g) => gemTag(g.id));
+        return `<li class="row" data-open="o:${esc(id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(o.name)}</div><div class="sub">${gems.join(", ")}</div></div><div class="val small">${licBadge(o.auction.find((x) => x.hall === a.name).min)}</div></li>`;
+      }).join("")}</ul>`)).join(""));
     }
-    return h || `<p>No seller at the licences you chose.</p>`;
+    return h ? `<p class="small"><a class="link" href="#" data-foldall="1">Open all</a> · <a class="link" href="#" data-foldall="0">Close all</a></p>${h}` : `<p>No seller at the licences you chose.</p>`;
   }
 
   /* ---------------------------------------------------------------- Selling: commission customers (SEL-1..3, D-019) */
@@ -742,6 +751,19 @@
     if (b.dataset.jwmode) st.jwMode = b.dataset.jwmode;
     if (b.dataset.act2 === "clear") st.slots = blankSlots();
     persist(); render();
+  });
+  document.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (!d.dataset || !d.dataset.fold || !!st.fold[d.dataset.fold] === d.open) return;
+    if (d.open) st.fold[d.dataset.fold] = 1; else delete st.fold[d.dataset.fold];
+    persist();
+  }, true);
+  main.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-foldall]");
+    if (!a) return;
+    e.preventDefault();
+    const on = a.dataset.foldall === "1";
+    main.querySelectorAll("details.sel").forEach((d) => { d.open = on; });
   });
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-buy]");

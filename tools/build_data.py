@@ -6,7 +6,9 @@ data file and ships the textures it references with provenance. No game rule is 
 Input: ../_al_extract/data/app/codex.json (python ../_al_extract/tools/build_codex.py first).
 Output: data/data.js (window.AL = {...}), data/provenance.json, assets/**.webp; then tools/app/stamp_cache.py.
 """
-import json, os, subprocess, sys
+import json, os, subprocess, sys, zlib
+
+from PIL import Image, ImageChops
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WS = os.path.dirname(APP)
@@ -31,6 +33,23 @@ for f in codex['families']:
     f['icon'] = sh.ver(rel)
 for l in codex['licences']:
     l['icon'] = sh.ver(sh.ship(l['icon'], 'licence', 'lic%d' % l['level'], size=96)) if l['icon'] else None
+
+# seller portraits (BUY-7): the guest sprite's lit lower half; the game draws the upper half as a black silhouette
+def lit_box(src):
+    im = Image.open(os.path.join(X, src)).convert('RGBA')
+    a, px = im.getchannel('A'), im.convert('L').point(lambda v: 255 if v > 24 else 0)
+    lit = ImageChops.multiply(a.point(lambda v: 255 if v > 128 else 0), px)
+    rows = [lit.crop((0, y, im.width, y + 1)).histogram()[255] for y in range(0, im.height, 4)]
+    top = next(i * 4 for i, n in enumerate(rows) if n > im.width * 0.03)
+    l, _, r, b = a.crop((0, top, im.width, im.height)).getbbox()
+    return (l, top, r, top + b)
+
+
+for s_ in codex['sellers']:
+    if s_.get('portrait'):
+        key = s_['portrait'].rsplit('/', 1)[1][:-4].replace('T_Guest_', '').replace('T_', '')
+        s_['portrait'] = sh.ver(sh.ship(s_['portrait'], 'seller', 'p_%x' % zlib.crc32(key.encode()), size=360, quality=82,
+                                        box=lit_box(s_['portrait'])))
 
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',
@@ -70,7 +89,8 @@ for m in minerals:
     for b in (m.get('extraction') or {}).get('best', []):
         if b['rock'] not in ids: errors.append('mineral %s best rock %s not in codex' % (m['id'], b['rock']))
 sh.check([f['icon'] for f in data['families'] if f['icon']] + [l['icon'] for l in data['licences'] if l['icon']]
-         + [v for v in data['ui'].values() if v])
+         + [v for v in data['ui'].values() if v] + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')])
+errors += ['seller %s has no portrait' % s_['name'] for s_ in data['sellers'] if not s_.get('portrait')]
 if errors:
     print('\n'.join(errors))
     if STRICT: sys.exit(1)
