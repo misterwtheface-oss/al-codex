@@ -145,7 +145,7 @@ details.fold > summary::-webkit-details-marker { display: none; }
 .chev { margin-left: auto; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--al-copper); border-bottom: 2px solid var(--al-copper); transform: rotate(45deg); transition: transform .15s; position: relative; z-index: 1; }
 details.fold[open] > summary > .chev { transform: rotate(-135deg); }
 details.sel { padding: 0; overflow: hidden; }
-details.sel > summary { position: relative; min-height: 84px; padding: 8px 14px 8px 12px; }
+details.sel > summary { position: relative; min-height: 96px; padding: 8px 14px 8px 12px; }
 details.sel > summary .pt { position: absolute; right: 0; top: 0; height: 100%; width: 62%; object-fit: cover; object-position: center bottom; -webkit-mask-image: linear-gradient(to right, transparent, #000 45%); mask-image: linear-gradient(to right, transparent, #000 45%); pointer-events: none; }
 details.sel > summary .selt { position: relative; z-index: 1; min-width: 0; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
 details.sel > summary .nm { color: var(--al-parch); font-size: 16px; font-weight: 700; }
