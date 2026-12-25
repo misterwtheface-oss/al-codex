@@ -125,5 +125,27 @@ near("scaledBound 14 / 38 / 9 / 23 @1.0645", [14, 38, 9, 23].map((b) => F.scaled
 near("levelKey none", F.levelKey(null) === "0" && F.levelKey({ rock: 1, count: 1, size: 1 }) === "0" ? 1 : 0, 1, 0);
 near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.0038|1.0447|1" ? 1 : 0, 1, 0);
 
+// TAL-1 / TAL-2 / TAL-5 on the shipped tree (04 "Talent tree", "Modifier stacking")
+{
+  const T = AL.talents, tree = T.tree, byName = (n) => tree.find((t) => t.name === n);
+  near("87 enabled talents shipped", tree.length, 87, 0);
+  const chain = (base) => ["I", "II", "III", "IV"].map((r) => byName(`${base} ${r}`)).filter(Boolean);
+  const lightAll = (ts) => F.validLit(tree, ts.flatMap(function up(t) { return [t.id, ...t.prerequisites.flatMap((p) => up(tree.find((x) => x.id === p)))]; }));
+  const tot = (lit, a) => F.talentTotals(T.attributes, tree, lit)[a].value;
+  near("Timesaver I-IV (tree)", tot(lightAll(chain("Timesaver")), "SingleCutTimeProceed"), 0.4624);
+  const om = lightAll(chain("Ore Merchant"));
+  near("Ore Merchant I-IV (tree)", tot(om, "OreSell"), 1.25);
+  near("Taint Resistance I+II (tree)", tot(lightAll(chain("Taint Resistance")), "AwarenessPollutionResist"), 0.235);
+  near("Awareness Expansion I-IV (tree)", tot(lightAll(chain("Awareness Expansion")), "MaxAwareness"), 125);
+  // PRD figure 212.5 came from the rounded 170; the unrounded contents are 169.58 -> 211.98
+  near("Citrine contents with Ore Merchant I-IV", citS.value * tot(om, "OreSell"), 211.98, 0.01);
+  const t2 = chain("Timesaver")[1];
+  near("prerequisite unlit -> cannot light", F.canLight(t2, new Set()) ? 1 : 0, 0, 0);
+  near("saved set without its prerequisite is dropped", F.validLit(tree, [t2.id]).size, 0, 0);
+  const all = chain("Timesaver"), lit = lightAll(all);
+  near("points spent = sum of costs", F.pointsSpent(tree, lit), [...lit].reduce((s, id) => s + tree.find((t) => t.id === id).cost, 0), 0);
+  near("unlight cascades to dependents", F.unlight(tree, lit, all[0].id).size, lit.size - all.length, 0);
+}
+
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

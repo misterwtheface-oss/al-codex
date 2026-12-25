@@ -158,3 +158,26 @@ details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 
 .stone:first-child { border-top: 0; }
 .stone .stn { font-weight: 700; margin: 2px 0 4px; }
 .stone table.kv + table.kv { margin-top: 6px; }
+/* talent tree (TAL-1): the game's WBP_Talent node — white mask textures tinted with its state colours */
+#tabs a .tc { font-size: 11px; color: var(--al-copper); margin-left: 2px; }
+.tl-head { justify-content: space-between; }
+.tcv { position: relative; margin: 0 auto 8px; width: 100%; }
+.tcv svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tcv line { stroke: rgba(219, 201, 184, .48); stroke-width: .05; }
+.tcv line.on { stroke: #dbc9b8; }
+.tn { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tn::before { content: ""; position: absolute; inset: 21%; background: #141414; transform: rotate(45deg); }
+.tn i { position: absolute; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+.tn .tf { inset: 0; background: #433f3b; }
+.tn .ti { inset: 31%; background: #8a8178; }
+.tn.open .tf, .tn.lit .tf { background: #dbc9b8; }
+.tn.lit .ti { background: #e0c6ab; }
+.tn.lit::before { background: #2a2017; box-shadow: 0 0 10px rgba(255, 237, 193, .25); }
+.tn.locked { filter: brightness(.42); }
+.tn.sel { filter: drop-shadow(0 0 4px #ffedc1); }
+.tn.locked.sel { filter: brightness(.42) drop-shadow(0 0 4px #ffedc1); }
+.tn .tk { position: absolute; right: 6%; bottom: 6%; font-size: 10px; line-height: 1; color: var(--al-copper); font-weight: 700; }
+.tinfo { border-top: 1px solid var(--al-copper-dim); border-bottom: 1px solid var(--al-copper-dim); padding: 6px 2px; margin: 0 0 10px; }
+.tinfo .tin { color: var(--al-parch); font-weight: 700; }
+.tinfo div + div { margin-top: 2px; }
+@media (max-width: 420px) { #tabs a { font-size: 12.5px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; } }

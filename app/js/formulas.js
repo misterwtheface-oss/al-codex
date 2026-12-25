@@ -217,7 +217,39 @@
     return gemAtFullWeight > 0 ? Math.pow(rough / gemAtFullWeight, 1 / c.gem.GemValueGrowthFactor) : Infinity;
   }
 
-  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  /* Talents (TAL-1, TAL-2). 04_talents.md "Talent tree: learning, prerequisites, points": a talent can be lit only when
+     every prerequisite is lit (IsDependencyGood, AND); points spent = sum of TalentPointCost of the lit talents.
+     tree = [{id, cost, prerequisites}], lit = Set of ids. */
+  const canLight = (t, lit) => t.prerequisites.every((p) => lit.has(p));
+  const pointsSpent = (tree, lit) => tree.reduce((s, t) => s + (lit.has(t.id) ? t.cost : 0), 0);
+  // the game never unlights (no respec); the app does to fix a mistake, and every talent resting on it goes too
+  function unlight(tree, lit, id) {
+    const out = new Set(lit);
+    const drop = (x) => { if (!out.delete(x)) return; for (const t of tree) if (t.prerequisites.includes(x)) drop(t.id); };
+    drop(id);
+    return out;
+  }
+  // a saved set read back: keep only talents whose prerequisites are all kept (in tree order until stable)
+  function validLit(tree, ids) {
+    const want = new Set(ids), out = new Set();
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const t of tree) if (want.has(t.id) && !out.has(t.id) && canLight(t, out)) { out.add(t.id); grew = true; }
+    }
+    return out;
+  }
+  /* attribute totals of the lit talents: every talent modifier has Source "Talent" and bStackable, so all of them share
+     one stackable group (04 "Modifier stacking"). attrs = shipped attribute rows; returns {id: {value, base, n}} for
+     the attributes a lit talent moves */
+  function talentTotals(attrs, tree, lit) {
+    const mods = {};
+    for (const t of tree) if (lit.has(t.id)) for (const e of t.effects) (mods[e.attribute] = mods[e.attribute] || []).push(e);
+    const out = {};
+    for (const a of attrs) if (mods[a.id]) out[a.id] = { value: stack(a, mods[a.id]).value, base: stack(a, []).value, n: mods[a.id].length };
+    return out;
+  }
+
+  const api = { canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -104,6 +104,13 @@ for o in ores:  # the app reads avgPiece / maxPiece / pieces / sizeEst; sizeBasi
     for m in o['minerals']:
         m.pop('sizeBasis', None); m.pop('countEst', None)
 
+# talent tree (TAL-1): white mask textures, tinted by the app with the game's state colours (WBP_Talent)
+tal = codex['talents']
+tal['frames'] = {k: sh.ver(sh.ship(v, 'talent', 'frame_' + k.lower(), size=96)) for k, v in tal['frames'].items()}
+tal.pop('center', None)
+for t in tal['tree']:
+    t['icon'] = sh.ver(sh.ship(t['icon'], 'talent', os.path.basename(t['icon'])[:-4].lower(), size=64))
+
 data = {
     'gameBuild': codex['gameBuild'],
     'refGem': codex['refGem'],
@@ -116,9 +123,9 @@ data = {
     'auctions': codex['auctions'],
     'effects': codex['effects'],
     'slots': codex['slots'],
-    'jewelryEffectSources': codex['jewelryEffectSources'],
     'calc': codex['calc'],
     'selling': codex['selling'],
+    'talents': tal,
     'ev': codex['ev'],
     'ui': {k: sh.ver(v) for k, v in ui.items()},
 }
@@ -132,7 +139,9 @@ for m in minerals:
     for b in (m.get('extraction') or {}).get('best', []):
         if b['rock'] not in ids: errors.append('mineral %s best rock %s not in codex' % (m['id'], b['rock']))
 sh.check([f['icon'] for f in data['families'] if f['icon']] + [l['icon'] for l in data['licences'] if l['icon']]
-         + [v for v in data['ui'].values() if v] + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')])
+         + [v for v in data['ui'].values() if v] + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')]
+         + list(tal['frames'].values()) + [t['icon'] for t in tal['tree']])
+errors += ['talent %s has no icon' % t['id'] for t in tal['tree'] if not t['icon']]
 errors += ['seller %s has no portrait' % s_['name'] for s_ in data['sellers'] if not s_.get('portrait')]
 if errors:
     print('\n'.join(errors))

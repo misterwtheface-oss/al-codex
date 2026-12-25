@@ -30,6 +30,29 @@
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } };
+
+  /* talents (TAL-1, TAL-2, TAL-5): the lit set lives in the profile; every number a lit talent moves reads tv(attribute) */
+  const TAL = D.talents, TREE = TAL.tree, TBY = by(TREE, "id"), TATTR = by(TAL.attributes, "id");
+  const withPrereqs = (ids) => ids.flatMap(function up(id) { return TBY[id] ? [id, ...TBY[id].prerequisites.flatMap(up)] : []; });
+  if (!Array.isArray(st.tal)) {
+    // the old Jewellery Attribute Effects drop-down (J) becomes the talents that gave it, in its old name order
+    const ids = [];
+    let ex = 0;
+    for (const t of TREE.filter((x) => x.effects.some((e) => e.attribute === "JewelryEffect")).sort((a, b) => a.name.localeCompare(b.name))) {
+      const v = t.effects.find((e) => e.attribute === "JewelryEffect").value - 1;
+      if (1 + ex + v > (+st.J || 1) + 1e-6) break;
+      ex += v; ids.push(t.id);
+    }
+    st.tal = withPrereqs(ids);
+  }
+  delete st.J;
+  let lit = F.validLit(TREE, st.tal), talT = F.talentTotals(TAL.attributes, TREE, lit), talUndo = null;
+  st.tal = [...lit];
+  function setLit(next) { lit = next; st.tal = [...lit]; talT = F.talentTotals(TAL.attributes, TREE, lit); }
+  const tv = (a) => (talT[a] ? talT[a].value : TATTR[a] ? F.stack(TATTR[a], []).value : 1);
+  // 03 "Sale price pipeline" step 4: selling x OverallSell x (ore OreSell | faceted gem FacetedGemSell)
+  const oreSell = () => tv("OverallSell") * tv("OreSell");
+  const gemSell = () => tv("OverallSell") * tv("FacetedGemSell");
   const licOn = (l) => l == null || l <= st.top;
   /* an auction lot pool only takes ores whose licence range holds your licence (03 "Auctions" Lots / Special lots) */
   const aucOn = (a) => a.min != null && a.min <= st.top && st.top <= (a.max != null ? a.max : 99);
@@ -75,6 +98,8 @@
      the licence's size / count / rock scales (formulas.js stoneOf); x(g) = the mineral row with those numbers */
   function atStone(o, s) {
     const ln = s || oreLine(o), at = ln ? lineAt(o, ln) : oreAt(o), r = F.stoneOf(D.calc, o, ln, at, MIN);
+    const k = oreSell(); // talents (TAL-5): what the pieces sell for; the purchase price never moves
+    if (k !== 1) { r.value *= k; for (const v of Object.values(r.gems)) { v.value *= k; v.perPiece *= k; } }
     const x = (g) => { const v = r.gems[g.id]; return v ? Object.assign({}, g, { avgPiece: v.avgPiece, perPiece: v.perPiece, minPiece: v.minPiece != null ? v.minPiece : g.minPiece, maxPiece: v.maxPiece != null ? v.maxPiece : g.maxPiece, maxCount: v.maxCount != null ? v.maxCount : g.maxCount }) : g; };
     return { at, r, x, ln };
   }
@@ -165,7 +190,7 @@
       openCard(a, b);
       return;
     }
-    setTab(["minerals", "buy", "sell", "jewellery", "cut"].includes(a) ? a : "minerals");
+    setTab(["minerals", "buy", "sell", "jewellery", "cut", "talents"].includes(a) ? a : "minerals");
   }
   function setTab(t) {
     if (t !== tab) scrollMem[tab] = scrollY;
@@ -177,8 +202,10 @@
   }
   function render() {
     $("#lic").textContent = licSummary();
-    main.innerHTML = (tab === "buy" ? viewBuy() : tab === "sell" ? viewSell() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : viewMinerals())
-      + `<footer class="foot">Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables.<br>Contents value = every gem chiselled out cleanly and sold uncut at average size, quality and starting damage; the uncut stone sells for less. Rock sizes and damage are averages over sampled stones of the game's own generator; corruption is not counted.</footer>`;
+    const pts = F.pointsSpent(TREE, lit);
+    $('#tabs [data-tab="talents"]').innerHTML = "Talents" + (pts ? ` <b class="tc">${pts}</b>` : "");
+    main.innerHTML = (tab === "buy" ? viewBuy() : tab === "sell" ? viewSell() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : tab === "talents" ? viewTalents() : viewMinerals())
+      + `<footer class="foot">${talNote()}Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables.<br>Contents value = every gem chiselled out cleanly and sold uncut at average size, quality and starting damage; the uncut stone sells for less. Rock sizes and damage are averages over sampled stones of the game's own generator; corruption is not counted.</footer>`;
   }
 
   /* ---------------------------------------------------------------- Minerals (COD-1) */
@@ -242,7 +269,7 @@
           + `</table></div>`;
       }
       if (m.refGem) {
-        h += `<div class="win"><div class="title">On display</div><table class="kv"><tr><td>Reference gem value</td><td class="n">${n0(m.refGem.value)}</td></tr>`
+        h += `<div class="win"><div class="title">On display</div><table class="kv"><tr><td>Reference gem value</td><td class="n">${n0(m.refGem.value * gemSell())}</td></tr>`
           + `<tr><td>Shop Allure on display</td><td class="n">${m.refGem.allure}</td></tr>`
           + `<tr><td>Price rank among gems</td><td class="n">${m.valueRank} of ${D.minerals.filter((x) => x.role === "gem").length}</td></tr></table>`
           + `</div>`;
@@ -575,19 +602,6 @@
   }
 
   /* ---------------------------------------------------------------- Jewellery (JWL-1..3) */
-  const jSteps = (() => {
-    // Jewellery Attribute Effects from the enabled talents, cumulative in tree order (stackable bonuses add, 04 stacking)
-    const src = D.jewelryEffectSources.slice().sort((a, b) => a.talent.localeCompare(b.talent));
-    const out = [{ v: 1, n: "None (×1)" }];
-    let excess = 0;
-    const names = [];
-    for (const s of src) for (const e of s.effects) {
-      excess += e.value - 1;
-      names.push(names.length ? s.talent.replace(/^.* /, "") : s.talent);
-      out.push({ v: +(1 + excess).toFixed(4), n: `${names.join(" + ")} (×${trim(1 + excess, 3)})` });
-    }
-    return out;
-  })();
   function viewJewellery() {
     const sw = `<div class="ctl"><div class="switch">${[["effects", "Best gems"], ["loadout", "Plan a loadout"]].map(([k, n]) => `<button data-jwmode="${k}" class="${st.jwMode === k ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
     return sw + jwExplainer() + (st.jwMode === "loadout" ? jwLoadout() : jwEffects());
@@ -609,13 +623,13 @@
     const m = MIN[slot.gem];
     if (!m || !m.effects) return [];
     const p = Math.max(0, +slot.power || 0);
-    return m.effects.map((e) => ({ attribute: e.attribute, name: e.name, op: e.op, value: F.scaleAdornment(e.op, F.scaleEffect(e.op, e.value, p), st.J, e.lowerBetter) }));
+    return m.effects.map((e) => ({ attribute: e.attribute, name: e.name, op: e.op, value: F.scaleAdornment(e.op, F.scaleEffect(e.op, e.value, p), tv("JewelryEffect"), e.lowerBetter) }));
   }
   function jwLoadout() {
     const gems = D.minerals.filter((m) => m.role === "gem" && m.effects);
     const opts = (cur) => `<option value="">No gem</option>` + D.effects.filter((e) => e.gems.length).map((e) => `<optgroup label="${esc(e.name)}">${e.gems.filter((g) => MIN[g.id].effects).map((g) => `<option value="${esc(g.id)}"${g.id === cur ? " selected" : ""}${licOn(g.firstLicence) ? "" : ' class="dim"'}>${esc(mname(g.id))} ${fmtEff(e.op, g.value)}${licOn(g.firstLicence) ? "" : " · " + (licShort(g.firstLicence) || "not sold")}</option>`).join("")}</optgroup>`).join("");
     void gems;
-    let h = `<div class="win"><div class="title">Loadout</div><div class="ctl"><label>Jewellery Attribute Effects<select data-set="J">${jSteps.map((s) => `<option value="${s.v}"${+st.J === s.v ? " selected" : ""}>${esc(s.n)}</option>`).join("")}</select></label></div>`;
+    let h = `<div class="win"><div class="title">Loadout</div><p class="small">Jewellery Attribute Effects <b>×${trim(tv("JewelryEffect"), 3)}</b> from your talents · <a class="link" href="#/talents">Set talents</a></p>`;
     D.slots.forEach((s, i) => {
       const sl = st.slots[i];
       const eff = slotEffects(sl);
@@ -666,6 +680,7 @@
   function cutRow(x, c) {
     const full = F.gem(C, Object.assign({}, x.stone, { addend: c.addend, score: x.score }));
     const g = F.gem(C, Object.assign({}, x.stone, { weight: x.stone.weight * x.keep, addend: c.addend, score: x.score }));
+    full.price *= gemSell(); g.price *= gemSell(); // talents (TAL-5)
     return { c, g, be: F.breakEvenKeep(C, x.rough, full.price) };
   }
   function viewCut() {
@@ -683,7 +698,7 @@
   }
   function fcOut() {
     const x = fcInputs(), f = st.fc, k = C.gem;
-    x.rough = F.oreValue(C, x.stone);
+    x.rough = F.oreValue(C, x.stone) * oreSell();
     const pick = cutRow(x, CUT[f.cut] || CUT[REF.cut]);
     const gain = pick.g.price - x.rough, cut = gain > 0;
     const warn = [];
@@ -715,6 +730,59 @@
       + `<p>Cutting forgives breakage far more than the rough sale does, so broken stones gain most from faceting. Price grows as weight^1.3, so keeping half the weight leaves about 40 % of the base value.</p>` + `</details>`;
   }
 
+  /* ---------------------------------------------------------------- Talents (TAL-1, TAL-2) */
+  // the game's node look (WBP_Talent): frame per FrameStyle, frame warm when the prerequisites are lit, icon copper when lit,
+  // the whole node greyed x0.42 while a prerequisite is missing; wires full when the talent is lit, else 48 % (ConnectWire)
+  const wideTree = matchMedia("(min-width: 900px)");
+  wideTree.addEventListener("change", () => { if (tab === "talents") render(); });
+  const tstate = (t) => (lit.has(t.id) ? "lit" : F.canLight(t, lit) ? "open" : "locked");
+  function tcanvas(ts) {
+    const xs = ts.map((t) => t.x), ys = ts.map((t) => t.y), x0 = Math.min(...xs), y0 = Math.min(...ys);
+    const W = Math.max(...xs) - x0 + 1, H = Math.max(...ys) - y0 + 1, ids = new Set(ts.map((t) => t.id));
+    const c = (v) => (v + 0.5).toFixed(1), q = (v, n) => ((100 * v) / n).toFixed(3) + "%";
+    const wires = ts.flatMap((t) => t.prerequisites.filter((p) => ids.has(p)).map((p) => `<line x1="${c(TBY[p].x - x0)}" y1="${c(TBY[p].y - y0)}" x2="${c(t.x - x0)}" y2="${c(t.y - y0)}"${lit.has(t.id) ? ' class="on"' : ""}/>`)).join("");
+    const nodes = ts.map((t) => `<button type="button" class="tn ${tstate(t)}${t.id === st.talSel ? " sel" : ""}" data-tal="${esc(t.id)}" aria-pressed="${lit.has(t.id)}" aria-label="${esc(t.name)}" style="left:${q(t.x - x0, W)};top:${q(t.y - y0, H)};width:${q(1, W)};height:${q(1, H)}">`
+      + `<i class="tf" style="--m:url('${abs(TAL.frames[t.style])}')"></i><i class="ti" style="--m:url('${abs(t.icon)}')"></i>${t.cost > 1 ? `<b class="tk">${t.cost}</b>` : ""}</button>`).join("");
+    return `<div class="tcv" style="aspect-ratio:${W}/${H};max-width:${W * 64}px"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${wires}</svg>${nodes}</div>`;
+  }
+  function talInfo() {
+    const t = TBY[st.talSel];
+    if (!t) return "";
+    const s = tstate(t), miss = t.prerequisites.filter((p) => !lit.has(p)).map((p) => TBY[p].name);
+    return `<div class="tinfo"><div class="tin">${esc(t.name)}<span class="dim small"> · ${t.cost} point${t.cost > 1 ? "s" : ""}</span></div>`
+      + `<div class="small">${esc(t.description)}</div>`
+      + (t.effects.length ? `<div class="small dim">${t.effects.map((e) => esc(e.display)).join(" · ")}</div>` : "")
+      + `<div class="small ${s === "lit" ? "ok" : s === "open" ? "" : "bad"}">${s === "lit" ? "Lit · tap again to unlight" : s === "open" ? "Tap to light" : "Light " + esc(miss.join(" and ")) + " first"}</div>`
+      + (talUndo ? `<p><button class="btn" data-talact="undo">Undo</button></p>` : "") + `</div>`;
+  }
+  function fmtAttr(a, v) {
+    if (a.showInPercent) return pct(v);
+    if (a.displayStyle === "INT") return a.prefix + n0(v) + a.suffix;
+    return a.base === 1 ? "×" + trim(v, 3) : a.prefix + trim(v, 2) + a.suffix;
+  }
+  // attributes the app's own numbers follow (TAL-5)
+  const TAL_USED = { OreSell: "rough and contents values", FacetedGemSell: "cut gem values", JewelryEffect: "worn jewellery effects" };
+  function viewTalents() {
+    const pts = F.pointsSpent(TREE, lit), sel = TBY[st.talSel];
+    let h = `<div class="win"><div class="title">Talent tree</div><div class="ctl tl-head"><span>${lit.size ? `<b>${lit.size}</b> lit · <b>${pts}</b> point${pts > 1 ? "s" : ""} spent` : `<span class="dim">Tap the talents you have lit.</span>`}</span>`
+      + (lit.size || talUndo ? `<span>${talUndo && !sel ? `<button class="btn" data-talact="undo">Undo</button> ` : ""}${lit.size ? `<button class="btn" data-talact="clear">Clear talents</button>` : ""}</span>` : "") + `</div>`;
+    if (wideTree.matches) h += tcanvas(TREE) + talInfo();
+    else for (const f of TAL.fields) h += `<h3>${esc(f.name)}</h3>` + tcanvas(TREE.filter((t) => t.field === f.id)) + (sel && sel.field === f.id ? talInfo() : "");
+    h += `</div><div class="win"><div class="title">Attribute totals</div>`;
+    const rows = TAL.attributes.filter((a) => talT[a.id]);
+    if (!rows.length) return h + `<p class="dim">Light a talent to see what it changes.</p></div>`;
+    h += `<table class="kv"><tr><th>Attribute</th><th class="n">Without</th><th class="n">With</th></tr>`;
+    for (const a of rows) {
+      const r = talT[a.id], better = a.lowerBetter ? r.value < r.base : r.value > r.base;
+      h += `<tr><td>${esc(a.name)}${TAL_USED[a.id] ? `<div class="small dim">in the ${TAL_USED[a.id]} here</div>` : ""}</td><td class="n dim">${fmtAttr(a, r.base)}</td><td class="n ${better ? "ok" : "bad"}">${fmtAttr(a, r.value)}</td></tr>`;
+    }
+    return h + `</table></div>`;
+  }
+  function talNote() {
+    const k = [["Ore Sell", oreSell()], ["Faceted Gem Sell", gemSell()], ["Jewellery Attribute Effects", tv("JewelryEffect")]].filter(([, v]) => Math.abs(v - 1) > 1e-9);
+    return k.length ? `Values include your talents: ${k.map(([n, v]) => `${n} ×${trim(v, 3)}`).join(" · ")}.<br>` : "";
+  }
+
   /* ---------------------------------------------------------------- events */
   main.addEventListener("input", (e) => {
     const t = e.target;
@@ -726,7 +794,7 @@
   main.addEventListener("change", (e) => {
     const t = e.target;
     if (t.dataset.fc != null) { st.fc[t.dataset.fc] = t.value; persist(); $("#fc-out").innerHTML = fcOut(); return; }
-    if (t.dataset.set) { st[t.dataset.set] = t.dataset.set === "J" ? +t.value : t.value; persist(); render(); return; }
+    if (t.dataset.set) { st[t.dataset.set] = t.value; persist(); render(); return; }
     if (t.dataset.slot != null) { st.slots[+t.dataset.slot].gem = t.value; persist(); render(); return; }
     if (t.dataset.power != null) { st.slots[+t.dataset.power].power = Math.max(0, +t.value || 0); persist(); render(); }
   });
@@ -745,6 +813,18 @@
     if (d.open) st.fold[d.dataset.fold] = 1; else delete st.fold[d.dataset.fold];
     persist();
   }, true);
+  main.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tal],[data-talact]");
+    if (!b) return;
+    if (b.dataset.tal) {
+      const t = TBY[b.dataset.tal];
+      st.talSel = t.id; talUndo = null;
+      if (lit.has(t.id)) { const n = F.unlight(TREE, lit, t.id); if (lit.size - n.size > 1) talUndo = lit; setLit(n); }
+      else if (F.canLight(t, lit)) setLit(new Set(lit).add(t.id));
+    } else if (b.dataset.talact === "clear") { talUndo = lit; st.talSel = null; setLit(new Set()); }
+    else if (b.dataset.talact === "undo" && talUndo) { setLit(talUndo); talUndo = null; }
+    persist(); render();
+  });
   main.addEventListener("click", (e) => {
     const a = e.target.closest("[data-foldall]");
     if (!a) return;
