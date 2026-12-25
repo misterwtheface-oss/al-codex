@@ -1,4 +1,4 @@
-/* Lapidary Codex — phase 1 (D-016): Minerals (COD-1..5), Buying (BUY-1..3), Selling (SEL-1..3), Jewellery (JWL-1..3), Faceting (PRC-6).
+/* Lapidary Codex — phase 1 (D-016): Minerals (COD-1..5), Buying (BUY-1..3), Selling (SEL-1..5), Jewellery (JWL-1..3), Faceting (PRC-6).
    Data: window.AL from data/data.js (tools/build_data.py). Live math only in formulas.js (window.ALF). */
 (function () {
   "use strict";
@@ -19,7 +19,7 @@
   /* ---------------------------------------------------------------- state (BUY-3 licences, loadout) */
   const KEY = "al-codex-v1";
   const blankSlots = () => D.slots.map(() => ({ gem: "", power: REF.power }));
-  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", buyMode: "mineral", buyMineral: "", jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
+  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", buyMode: "mineral", buyMineral: "", sellMode: "customers", sellOre: "", jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* fresh */ }
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
@@ -229,6 +229,7 @@
       }
       if (m.role === "gem" || m.role === "valuable" || m.role === "metal") h += safeBlock(m);
       h += buyBlock(m);
+      h += sellToBlock(m);
       h += fragBlock(m);
       return h;
     };
@@ -296,6 +297,8 @@
         + `<h3>Host rock</h3><table class="kv">${hosts.map((g) => `<tr><td>${mlink(g.id)}</td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table></div>`;
       h += `<div class="win"><div class="title">Sold by</div><table class="kv">${o.soldBy.map((s) => `<tr class="${licOn(s.licence) ? "" : "dim"}"><td><a class="link" href="#/s/${encodeURIComponent(s.merchant)}" data-open="s:${esc(s.merchant)}">${esc(s.merchantName)}</a> <span class="dim small">${esc(s.lineName)}</span></td><td class="n">${pct(s.share)} of line</td><td class="n">${licBadge(s.licence)}</td></tr>`).join("")}`
         + o.auction.map((a) => `<tr class="${licOn(a.min) ? "" : "dim"}"><td>Auction <span class="dim small">${esc(a.hall)}</span></td><td></td><td class="n">${licBadge(a.min)}</td></tr>`).join("") + `</table>${evBox([o.ev])}</div>`;
+      const tk = stoneTakers(o);
+      if (tk) h += `<div class="win"><div class="title">Commissions it can fill</div>${tk}<p class="dim small">Chance after each customer = a random offer from them takes that mineral, as the piece's main mineral.</p></div>`;
       return h;
     };
     return { title: esc(o.name), render };
@@ -396,7 +399,46 @@
     const mid = all.slice().reverse().find((t) => (acc += t.p) >= 0.5) || all[0];
     return { c, lines, top: all[0], mid };
   }
+  // mineral -> every commission line that accepts it as the delivered piece's major mineral (SEL-4, D-020)
+  const ACC = {};
+  for (const c of D.selling.customers) for (const l of c.lines) for (const a of l.accepts) (ACC[a.id] = ACC[a.id] || []).push({ c, l, p: a.p, via: a.via });
+  function takersOf(id) {
+    const best = new Map();
+    for (const x of ACC[id] || []) {
+      if (!lineOn(x.l)) continue;
+      const b = best.get(x.c.id);
+      if (!b || x.p > b.p) best.set(x.c.id, x);
+    }
+    return [...best.values()].sort((a, b) => b.p - a.p);
+  }
+  const custLink = (c) => `<a class="link" href="#/c/${encodeURIComponent(c.id)}" data-open="c:${esc(c.id)}">${esc(c.name)}</a>`;
+  function sellToBlock(m) {
+    const t = takersOf(m.id);
+    if (!t.length) return "";
+    return `<div class="win"><div class="title">Commissions that take it</div><table class="kv"><tr><th>Customer</th><th class="n">Accepted</th><th class="n">Best</th></tr>`
+      + t.map((x) => `<tr><td>${custLink(x.c)}<div class="small dim">${esc(TYPE[x.l.type])} · ${x.via.join(", ")}</div></td><td class="n">${pct(x.p)}</td><td class="n">${bonus(x.l.tiers[0])}</td></tr>`).join("")
+      + `</table><p class="dim small">Accepted = chance a random offer from that customer's best line at your licences takes ${esc(m.name)}. For ore, ${esc(m.name)} must be the main mineral of the piece you hand over: chisel away rock until it has the most volume.</p></div>`;
+  }
+  function stoneTakers(o) {
+    const gems = o.minerals.filter((g) => takersOf(g.id).length).sort((a, b) => b.chance - a.chance);
+    if (!gems.length) return "";
+    return `<table class="kv"><tr><th>Mineral</th><th class="n">Holds it</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${takersOf(g.id).map((x) => `${custLink(x.c)} <span class="dim">${pct(x.p)}</span>`).join(" · ")}</div></td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table>`;
+  }
+  function sellByStone() {
+    const open = D.ores.filter((o) => (o.soldBy.some((x) => licOn(x.licence)) || o.auction.some((a) => licOn(a.min))) && o.minerals.some((g) => takersOf(g.id).length))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (!open.length) return `<p>No stone you can buy at these licences holds a mineral a commission takes.</p>`;
+    if (!open.some((o) => o.id === st.sellOre)) st.sellOre = open[0].id;
+    const o = ORE[st.sellOre];
+    return `<div class="ctl"><label>Stone<select data-set="sellOre">${open.map((x) => `<option value="${esc(x.id)}"${x.id === o.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label></div>`
+      + `<p class="small"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">Open ${esc(o.name)}</a></p>`
+      + `<div class="win"><div class="title">Who takes what it holds</div>${stoneTakers(o)}<p class="dim small">Holds it = chance the stone contains the mineral. After each customer: chance a random offer from them takes it. Hand it over with that mineral as the main mineral of the piece.</p>${evBox([D.selling.ev])}</div>`;
+  }
   function viewSell() {
+    const sw = `<div class="ctl"><div class="switch">${[["customers", "Customers"], ["stone", "By stone"]].map(([k, n]) => `<button data-sellmode="${k}" class="${st.sellMode === k ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
+    return sw + (st.sellMode === "stone" ? sellByStone() : sellCustomers());
+  }
+  function sellCustomers() {
     const rows = D.selling.customers.map(custSummary).filter(Boolean).sort((a, b) => b.mid.factor - a.mid.factor || b.top.factor - a.top.factor);
     if (!rows.length) return `<p>No customer offers commissions at the licences you chose.</p>`;
     const mmax = Math.max(...rows.map((r) => r.mid.shown)), tmax = Math.max(...rows.map((r) => r.top.shown));
@@ -421,6 +463,14 @@
     if (l.share.Mineral_Color != null && l.colors.length) parts.push(`A colour pair from ${esc(l.colors.join(", "))}${sh("Mineral_Color")}`);
     return parts.map((x) => `<div class="small">${x}</div>`).join("");
   }
+  function acceptList(l) {
+    const amax = Math.max(...l.accepts.map((a) => a.p));
+    return `<details class="acc"><summary class="small">Show the ${l.accepts.length} mineral${l.accepts.length > 1 ? "s" : ""} it can ask for</summary><table class="kv">`
+      + l.accepts.map((a) => {
+        const m = MIN[a.id];
+        return `<tr class="${m && licOn(m.firstLicence) ? "" : "dim"}"><td>${mlink(a.id)} <span class="dim small">${a.via.join(", ")}</span>${bar(a.p, amax)}</td><td class="n">${pct(a.p)}</td><td class="n">${licBadge(m && m.firstLicence)}</td></tr>`;
+      }).join("") + `</table><p class="dim small">Chance a random offer from this line takes the mineral; licence = where a stone holding it is first sold.</p></details>`;
+  }
   function customerCard(id) {
     const c = CUST[id];
     if (!c) return null;
@@ -437,7 +487,7 @@
         const l0 = g[0], pmax = Math.max(...l0.tiers.map((t) => t.p));
         const pays = l0.conditions.filter((x) => x.factor > 1), free = l0.conditions.filter((x) => x.factor <= 1);
         h += `<div class="win"><div class="title">${esc(TYPE[l0.type])} commissions</div>`
-          + g.map((l) => `<div class="cline"><div>${licSpan(l.licences)}</div>${asks(l)}${l.scenario ? `<div class="small dim"><i>“${esc(l.scenario)}”</i></div>` : ""}</div>`).join("")
+          + g.map((l) => `<div class="cline"><div>${licSpan(l.licences)}</div>${asks(l)}${l.scenario ? `<div class="small dim"><i>“${esc(l.scenario)}”</i></div>` : ""}${acceptList(l)}</div>`).join("")
           + `<table class="kv"><tr><th>Bonus</th><th class="n">Chance</th><th class="n">This or better</th></tr>`
           + l0.tiers.map((t, i) => `<tr><td>${bonus(t)}${i === 0 ? ' <span class="dim small">best</span>' : t.factor === l0.median ? ' <span class="dim small">typical</span>' : ""}</td><td class="n">${pct(t.p)}${bar(t.p, pmax)}</td><td class="n">${pct(t.atLeast)}</td></tr>`).join("")
           + `</table><p class="small">${pays.map((x) => `${esc(x.label)} ${plus(x.factor)}`).join(" · ")}`
@@ -614,9 +664,10 @@
     if (t.dataset.power != null) { st.slots[+t.dataset.power].power = Math.max(0, +t.value || 0); persist(); render(); }
   });
   main.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-buymode],[data-jwmode],[data-act2]");
+    const b = e.target.closest("[data-buymode],[data-sellmode],[data-jwmode],[data-act2]");
     if (!b) return;
     if (b.dataset.buymode) st.buyMode = b.dataset.buymode;
+    if (b.dataset.sellmode) st.sellMode = b.dataset.sellmode;
     if (b.dataset.jwmode) st.jwMode = b.dataset.jwmode;
     if (b.dataset.act2 === "clear") st.slots = blankSlots();
     persist(); render();
