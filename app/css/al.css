@@ -158,3 +158,7 @@ details.ln > summary .lnn { font-size: 13px; font-weight: 700; text-transform: u
 details.ln > .foldb { padding: 0 0 8px; }
 .gi.in { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; margin-right: 5px; }
 details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 5px #000); }
+.stone { padding: 6px 0 10px; border-top: 1px solid #232120; }
+.stone:first-child { border-top: 0; }
+.stone .stn { font-weight: 700; margin: 2px 0 4px; }
+.stone table.kv + table.kv { margin-top: 6px; }
