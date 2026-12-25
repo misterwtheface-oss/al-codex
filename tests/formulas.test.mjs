@@ -58,7 +58,8 @@ near("gem Rutile price", g.price, 1037, 3);
 near("gem Rutile power", g.power, 3.95, 0.01);
 near("break-even keep", F.breakEvenKeep(C, g.price / Math.pow(2, 1.3), g.price), 0.5);
 
-// BUY-8 / D-029: expected trade at base odds = 1.20; Citrine Ore R1 at its own licence = cost 120 (120-144), value 259
+// BUY-8 / D-029 / D-032: expected trade at base odds = 1.20; Citrine Ore R1 at its own licence (sampled rock sizes,
+// starting damage): cost 122 (85-178), contents 170
 globalThis.window = {};
 require("../data/data.js");
 const AL = globalThis.window.AL, MINS = Object.fromEntries(AL.minerals.map((m) => [m.id, m]));
@@ -67,9 +68,10 @@ const atL = (o, l, L) => { const b = l.byLicence.find((x) => x[0] === L); return
 const atOwn = (o, l) => atL(o, l, l.licence);
 const TOP = Math.max(...AL.licences.map((x) => x.level));
 const cit = AL.ores.find((o) => o.id === "Ore_R1_晶洞"), citS = F.stoneOf(AL.calc, cit, cit.soldBy[0], atOwn(cit, cit.soldBy[0]), MINS);
-near("Citrine Ore R1 cost", Math.round(citS.costAvg), 120, 0);
-near("Citrine Ore R1 cost max", Math.round(citS.costMax), 144, 0);
-near("Citrine Ore R1 value", Math.round(citS.value), 259, 0);
+near("Citrine Ore R1 cost", Math.round(citS.costAvg), 122, 0);
+near("Citrine Ore R1 cost min", Math.round(citS.costMin), 85, 0);
+near("Citrine Ore R1 cost max (x1.2 exposed quality gem)", Math.round(citS.costMax), 178, 0);
+near("Citrine Ore R1 contents", Math.round(citS.value), 170, 0);
 // parity with the extract (build_codex.py stone_at -> soldBy[].atOwn / atTop) for every stone and line: within 1 coin
 for (const [key, lic] of [["atOwn", (l) => l.licence], ["atTop", (l) => Math.max(l.licence || 1, TOP)]]) {
   let worst = 0, checked = 0;
@@ -82,12 +84,27 @@ for (const [key, lic] of [["atOwn", (l) => l.licence], ["atTop", (l) => Math.max
   }
   near(`parity ${key} (${checked} lines), worst gap`, worst <= 1 ? 0 : worst, 0, 0);
 }
-// BUY-10 scaling (01 "Abundance scaling of size and count"): Citrine Ore R1 at Master: shell x size x count, rock x1.0075
+// every sampled level a supply line can reach has a rock row (level key built the same way as the extract)
+{
+  let miss = 0;
+  for (const o of AL.ores) if (o.rock && Object.keys(o.rock).length) for (const l of o.soldBy) for (const b of l.byLicence) if (!o.rock[F.levelKey(b[3])]) miss++;
+  near("rock row for every level key", miss, 0, 0);
+}
+// BUY-10 scaling at Master: Citrine Ore R1 shell grows (x size x count), rock x1.0075
 const citT = F.stoneOf(AL.calc, cit, cit.soldBy[0], atL(cit, cit.soldBy[0], TOP), MINS);
-near("Citrine Ore R1 @Master value", Math.round(citT.value), 326, 0);
-near("Citrine Ore R1 @Master cost", Math.round(citT.costAvg), 262, 0);
-near("placed size x GemSizeScale", F.stoneOf(AL.calc, { minerals: [{ id: "Rutile", layer: "gem", avgPiece: 16, placedPieces: 1, placedVoxels: 16 }], stone: null }, null,
-  { cost: 1, q: [0, 1, 0, 0, 0, 0], k: { rock: 1, count: 2, size: 1.5, value: 1 } }, MINS).gems.Rutile.avgPiece, 24, 1e-9);
+near("Citrine Ore R1 @Master contents", Math.round(citT.value), 214, 0);
+near("Citrine Ore R1 @Master cost", Math.round(citT.costAvg), 266, 0);
+// placed gems: size x GemSizeScale; extra pieces E x (c - 1) x pick share (FUN_145683ca0); damage pdf and quickening
+const rut = { minerals: [{ id: "Rutile", layer: "gem", avgPiece: 16, placedPieces: 1, placedVoxels: 16, extra: [[2.5, 0.25]] }],
+  quickeningChance: 0.1, rock: { "1|2|1.5": { pdf: 0.8, total: { min: 100, mean: 100, max: 100 } } } };
+const rutS = F.stoneOf(AL.calc, rut, { quickAdd: 0.5, costFactor: [1, 1] }, { cost: 1, q: [0, 1, 0, 0, 0, 0], k: { rock: 1, count: 2, size: 1.5, value: 1 } }, MINS);
+near("placed size x GemSizeScale", rutS.gems.Rutile.avgPiece, 24, 1e-9);
+near("extra pieces 1 + 2.5 x 0.25 x (2 - 1)", rutS.gems.Rutile.pieces, 1.625, 1e-9);
+near("quickening 0.1 + merchant 0.5", rutS.quick, 0.6, 1e-9);
+near("placed value = pieces x w^1.3 x price x trade x pdf x (1 + q)", rutS.value,
+  1.625 * Math.pow(24, 1.3) * MINS.Rutile.price * (MINS.Rutile.qualityEnabled ? F.expTrade(AL.calc, [0, 1, 0, 0, 0, 0]) : 1) * 0.8 * 1.6, 1e-6);
+near("levelKey none", F.levelKey(null) === "0" && F.levelKey({ rock: 1, count: 1, size: 1 }) === "0" ? 1 : 0, 1, 0);
+near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.0038|1.0447|1" ? 1 : 0, 1, 0);
 
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

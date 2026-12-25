@@ -114,61 +114,66 @@
     return w ? s / w : 1;
   }
 
-  /* one stone bought from a supply line at one licence (BUY-8, BUY-10; mirror of extract build_codex.py stone_at, parity
-     test on soldBy[].atOwn and atTop).
-     cost (01 "Buying an ore from a merchant (cost)"): body x cost per g x abundance cost scale x [CostFactor lower, upper],
-       highest x 1.2 for an exposed quality gem.
-     size and count (01 "Abundance scaling of size and count"): rock radius x RockRadiusScale (FUN_145683490); crystal
-       shell volume x size x count, capped at 0.95 x rock radius (FUN_1456832e0); gem body radius x (size x count)^(1/3)
-       (FUN_1456833f0); placed gems: target voxels x GemSizeScale, pieces x GemCountScale when > 1 (FUN_145683ca0).
-     value (01 "Ore value"): placed pieces x oreValue(piece) + each layer's share x oreValue(layer volume), pure,
-       undamaged, expected trade; x ValueMultiplier only once c.abundance.valueApplied (no decoded consumer yet). */
-  const sph = (r) => (4 / 3) * Math.PI * Math.pow(Math.max(r, 0), 3);
+  /* one stone bought from a supply line at one licence (BUY-8, BUY-10, BUY-12; mirror of extract build_codex.py stone_at,
+     parity test on soldBy[].atOwn and atTop). Rock sizes are the decoded voxel generator sampled per ore and licence
+     level (o.rock[level key], extract build_rocksize.py; 05_voxel_graph.md), not spheres.
+     cost (01 "Buying an ore from a merchant (cost)"): total voxels x cost per g x abundance cost scale x [CostFactor
+       lower, upper]; lowest = smallest rock, average = mean rock, highest = largest rock x 1.2 when the stone can show an
+       exposed quality gem (c:145689c30).
+     size and count (01 "Abundance scaling of size and count"): rock layers as sampled at the level; placed gems: target
+       voxels x GemSizeScale, plus extra one-piece copies at GemCountScale c > 1: per config E x (c - 1), mineral picked by
+       pool weight (FUN_145683ca0).
+     value (01 "Ore value"): each gem a clean piece chiselled free, expected trade, x DamagedFactor of its starting damage
+       (rock layers: vf = E[w^1.3 dF(d)] over sampled rocks; placed pieces: w^1.3 x pdf = E[dF] of a small piece), placed
+       pieces x (1 + quickening chance x OreValueAnomalyVariantAddendFactor) (rolled once per placed piece). */
   const valid = (v) => v != null && isFinite(v) && v > 0 && Math.abs(v - 1) > 1e-8;
-  // rock layer volumes; k = abundance step scales {rock, count, size, value} or null at abundance level 0
-  function layers(geo, k) {
-    let R = geo.R, r1 = geo.r1, gemR = geo.gemR;
-    const hol = geo.hollow;
-    if (k) {
-      const rock = valid(k.rock) ? k.rock : 1, sc = Math.max(k.size, 0.01) * Math.max(k.count, 0.01), R2 = R * rock;
-      if (!geo.hollowExist) r1 = r1 * rock;
-      else { const inner = Math.max(0, Math.min(r1, hol)); r1 = Math.max(Math.min(Math.cbrt(sc * (r1 ** 3 - inner ** 3) + inner ** 3), 0.95 * R2), r1); }
-      gemR = gemR * Math.cbrt(sc);
-      R = R2;
-    }
-    return { host: sph(R) - (geo.shell ? sph(r1) : sph(hol)), shell: geo.shell ? sph(r1) - sph(hol) : 0, gembody: sph(gemR), body: sph(R) - sph(hol) };
+  // extract build_codex.py level_key: "0" when there is no scale row or every scale is 1, else "rock|count|size" (%g)
+  const g6 = (v) => String(Number(v.toPrecision(6)));
+  function levelKey(k) {
+    if (!k || ["rock", "count", "size"].every((x) => Math.abs((k[x] || 1) - 1) < 1e-9)) return "0";
+    return `${g6(k.rock)}|${g6(k.count)}|${g6(k.size)}`;
   }
   /* o = shipped ore row, line = its o.soldBy[] entry (or null), at = {cost, q, k}, MIN = minerals by id.
      Returns cost range, value, and per gem id {pieces, avgPiece, minPiece, maxPiece, value (per stone), perPiece} */
   function stoneOf(c, o, line, at, MIN) {
-    const k = at.k || null, t = expTrade(c, at.q);
-    const geo = o.stone && o.stone.geo, vol = geo ? layers(geo, k) : null;
+    const k = at.k || null, t = expTrade(c, at.q), G = c.ore.OreValueGrowthFactor;
+    const rk = (o.rock || {})[levelKey(k)] || null;
     const cnt = k && k.count > 1 && valid(k.count) ? k.count : 1, siz = k && valid(k.size) ? k.size : 1;
-    const vm = c.abundance && c.abundance.valueApplied && k && valid(k.value) ? k.value : 1;
+    const qc = Math.min(Math.max((o.quickeningChance || 0) + ((line && line.quickAdd) || 0), 0), 1);
+    const qf = 1 + qc * c.ore.OreValueAnomalyVariantAddendFactor;
     const gems = {};
     let value = 0;
     for (const g of o.minerals) {
       const m = MIN[g.id];
       if (!m || !g.avgPiece) continue;
-      const tr = m.qualityEnabled ? t : 1, V = (w) => oreValue(c, { weight: w, price: m.price, purity: 1, damage: 0, trade: tr }) * vm;
-      let pieces = 0, voxels = 0, v = 0;
-      if (g.placedPieces) {
-        const pp = g.placedPieces * cnt, w = (g.placedVoxels / g.placedPieces) * siz;
-        pieces += pp; voxels += pp * w; v += pp * V(w);
+      const tr = m.qualityEnabled ? t : 1;
+      let pieces = 0, voxels = 0, v = 0, lo = null, hi = null;
+      if (g.placedPieces && rk) {
+        const pp = g.placedPieces + (cnt > 1 ? (g.extra || []).reduce((s, e) => s + e[0] * e[1], 0) * (cnt - 1) : 0);
+        const w = (g.placedVoxels / g.placedPieces) * siz;
+        pieces += pp; voxels += pp * w; v += pp * Math.pow(w, G) * m.price * tr * rk.pdf * qf;
       }
-      for (const [lay, share] of Object.entries(g.layers || {})) if (vol) { pieces += share; voxels += share * vol[lay]; v += share * V(vol[lay]); }
+      const lays = Object.entries(g.layers || {}).filter(([lay]) => rk && rk[lay]);
+      for (const [lay, share] of lays) {
+        const L = rk[lay];
+        pieces += share * L.present; voxels += share * L.present * L.mean; v += share * L.vf * m.price * tr;
+        lo = lo == null ? L.min : Math.min(lo, L.min); hi = hi == null ? L.max : Math.max(hi, L.max);
+      }
       if (!pieces) continue;
-      const onlyPlaced = !Object.keys(g.layers || {}).length;
-      gems[g.id] = { pieces, avgPiece: voxels / pieces, value: v, perPiece: v / pieces,
-        minPiece: onlyPlaced && g.minPiece != null ? Math.max(1, Math.round(g.minPiece * siz)) : null,
-        maxPiece: onlyPlaced && g.maxPiece != null ? Math.max(1, Math.round(g.maxPiece * siz)) : null };
       if (g.layer === "gem") value += v;
+      const onlyPlaced = !lays.length, onlyLayer = !g.placedPieces && lays.length;
+      gems[g.id] = { pieces, avgPiece: voxels / pieces, value: v, perPiece: v / pieces,
+        minPiece: onlyPlaced && g.minPiece != null ? Math.max(1, Math.round(g.minPiece * siz)) : onlyLayer ? lo : null,
+        maxPiece: onlyPlaced && g.maxPiece != null ? Math.max(1, Math.round(g.maxPiece * siz)) : onlyLayer ? hi : null,
+        // extra copies can all pick this mineral: each config adds up to ceil(E x (c - 1)) pieces
+        maxCount: g.maxCount != null && cnt > 1 ? g.maxCount + (g.extra || []).reduce((s, e) => s + Math.ceil(e[0] * (cnt - 1) - 1e-9), 0) : g.maxCount };
     }
     const cpv = line && line.costPerVoxelOverride != null ? line.costPerVoxelOverride : o.costPerVoxel;
     const cf = (line && line.costFactor) || [], lo = cf[0] != null ? cf[0] : 1, hi = cf[1] != null ? cf[1] : 1;
-    const kk = vol && vol.body && cpv ? vol.body * cpv * at.cost : null;
-    return { costMin: kk == null ? null : kk * lo, costAvg: kk == null ? null : (kk * (lo + hi)) / 2, costMax: kk == null ? null : kk * hi * 1.2,
-      value, trade: t, body: vol ? vol.body : null, gems, placedScale: { count: cnt, size: siz } };
+    const T = rk && cpv ? rk.total : null, kk = T ? cpv * at.cost : null, prem = o.premiumPossible ? 1.2 : 1;
+    return { costMin: T ? T.min * kk * lo : null, costAvg: T ? (T.mean * kk * (lo + hi)) / 2 : null, costMax: T ? T.max * kk * hi * prem : null,
+      value, trade: t, body: rk ? rk.total.mean : null, bodyMin: rk ? rk.total.min : null, bodyMax: rk ? rk.total.max : null,
+      quick: qc, gems, placedScale: { count: cnt, size: siz } };
   }
 
   /* 02_jewelry.md "Gem weight, price and gem power": FT:GetGemSellPriceAndPower after cutting.
@@ -192,7 +197,7 @@
     return gemAtFullWeight > 0 ? Math.pow(rough / gemAtFullWeight, 1 / c.gem.GemValueGrowthFactor) : Infinity;
   }
 
-  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, layers, stoneOf, gem, breakEvenKeep };
+  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, levelKey, stoneOf, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);
