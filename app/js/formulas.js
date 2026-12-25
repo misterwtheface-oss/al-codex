@@ -187,6 +187,15 @@
       quick: qc, gems, placedScale: { count: cnt, size: siz } };
   }
 
+  /* 03_shop.md "Sale price pipeline" step 6: GetPurchaseCostMultiplier (c:145542310) on a purchase: the difficulty's
+     OreBuyCostMultiplier (ore) or ItemBuyCostMultiplier (other), 1.0 when missing, floored at 0; selling is never moved.
+     c.difficulty.levels from the ConfigSubsystem constructor (0x145442dd0) via the extract */
+  function buyMult(c, diff, isOre) {
+    const L = ((c.difficulty || {}).levels || {})[diff];
+    const v = L ? (isOre ? L.oreBuy : L.itemBuy) : null;
+    return v == null ? 1 : Math.max(v, 0);
+  }
+
   /* 02_jewelry.md "Gem weight, price and gem power": FT:GetGemSellPriceAndPower after cutting.
      o = {weight (kept), price, purity, damage, trade, power (quality), addend (cut), quickened, score} */
   function gem(c, o) {
@@ -208,7 +217,7 @@
     return gemAtFullWeight > 0 ? Math.pow(rough / gemAtFullWeight, 1 / c.gem.GemValueGrowthFactor) : Infinity;
   }
 
-  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, gem, breakEvenKeep };
+  const api = { scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

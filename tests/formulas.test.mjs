@@ -72,6 +72,13 @@ near("Citrine Ore R1 cost", Math.round(citS.costAvg), 122, 0);
 near("Citrine Ore R1 cost min", Math.round(citS.costMin), 85, 0);
 near("Citrine Ore R1 cost max (x1.2 exposed quality gem)", Math.round(citS.costMax), 178, 0);
 near("Citrine Ore R1 contents", Math.round(citS.value), 170, 0);
+// BUY-14 difficulty (03 Sale price pipeline step 6, ctor 0x145442dd0): ore Relaxed 0.8 / Standard 1 / Tight 1.1, items 0.8 / 1 / 1.5
+near("difficulty Tight ore", F.buyMult(AL.calc, "Tight", true), 1.1, 1e-6);
+near("difficulty Tight item", F.buyMult(AL.calc, "Tight", false), 1.5, 1e-6);
+near("difficulty Relaxed ore", F.buyMult(AL.calc, "Relaxed", true), 0.8, 1e-6);
+near("difficulty Standard / unknown", F.buyMult(AL.calc, "Standard", true) + F.buyMult(AL.calc, "Nope", true), 2, 0);
+near("Citrine Ore R1 cost Tight", Math.round(citS.costAvg * F.buyMult(AL.calc, "Tight", true)), 134, 0);
+near("Citrine Ore R1 cost Relaxed", Math.round(citS.costAvg * F.buyMult(AL.calc, "Relaxed", true)), 97, 0);
 // parity with the extract (build_codex.py stone_at -> soldBy[].atOwn / atTop) for every stone and line: within 1 coin
 for (const [key, lic] of [["atOwn", (l) => l.licence], ["atTop", (l) => Math.max(l.licence || 1, TOP)]]) {
   let worst = 0, checked = 0;
