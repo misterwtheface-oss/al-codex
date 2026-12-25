@@ -23,9 +23,33 @@ TEX = 'assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/'
 
 # UI chrome from the game (DESIGN.md § Signature)
 ui = {}
-for key, name in [('frame', 'T_GCMCWindow_CopperEtched'), ('button', 'T_GCMCButton'), ('deco', 'T_GCMCTitleDeco'),
-                  ('licence', 'T_Icon_License'), ('coin', 'T_Icon_Coin1')]:
+# frame = WBP_GCMCWindow's DefaultWindowBrush (style 0, every window but WBP_ProbeScan, which alone picks CopperEtched)
+# line = WBP_GCMCLine separator; band = T_GFCenterGradient (item detail header Border_Item, talent title tinted #8AFFA3);
+# sel = T_GFSelected (WBP_GCMCToggle hover/on, list selection)
+for key, name in [('frame', 'T_GFWindow_Base'), ('button', 'T_GCMCButton'), ('deco', 'T_GCMCTitleDeco'),
+                  ('licence', 'T_Icon_License'), ('coin', 'T_Icon_Coin1'), ('band', 'T_GFCenterGradient'),
+                  ('sel', 'T_GFSelected')]:
     ui[key] = sh.ship(TEX + name + '.png', 'ui', key)
+# WBP_GCMCLine draws T_GFWindow_Line at 50 % (tint #7FFFFFFF): baked in, as CSS cannot fade a border-image
+def _half(ims):
+    im = ims[0]
+    return Image.merge('RGBA', (*im.convert('RGB').split(), im.getchannel('A').point(lambda v: v // 2)))
+ui['line'] = sh.ship(TEX + 'T_GFWindow_Line.png', 'ui', 'line', fn=_half)
+# white-on-black marks turned into alpha masks (alpha = luminance) so CSS can tint them like the game's brush tints:
+# bullet = WBP_DetailItem Icon (GFWindow_Rec2, 40 % white)
+def _lum_mask(ims):
+    im = ims[0]
+    a = ImageChops.multiply(im.convert('L'), im.getchannel('A'))
+    return Image.merge('RGBA', (*Image.new('RGB', im.size, (255, 255, 255)).split(), a))
+for key, name in [('bullet', 'GFWindow_Rec2')]:
+    ui[key] = sh.ship(TEX + name + '.png', 'ui', key, fn=_lum_mask)
+# the diamond on the window's top edge: WBP_GCMCWindow Image_Rec, 25 px, tint #B89B87 (shown in style 0 only)
+REC_TINT = (0xB8, 0x9B, 0x87)
+def _tint(ims):
+    im = ims[0]
+    return Image.merge('RGBA', (*ImageChops.multiply(im.convert('RGB'), Image.new('RGB', im.size, REC_TINT)).split(),
+                                im.getchannel('A')))
+ui['node'] = sh.ship(TEX + 'T_WindowRec_New.png', 'ui', 'node', fn=_tint)
 
 fam_icon = {}
 for f in codex['families']:

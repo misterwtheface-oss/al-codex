@@ -76,9 +76,14 @@
  "assets/talent/t_icon_talent_\u9970\u54c1\u5171\u9e23.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_Talent_\u9970\u54c1\u5171\u9e23.png",
  "assets/talent/t_icon_tiredeye.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_TiredEye.png",
  "assets/talent/t_itemicon_teapot.webp": "assets/tex/GCMC/Content/AGCMC/CharacterAndItem/ItemSystem/Textures/T_ItemIcon_Teapot.png",
+ "assets/ui/band.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFCenterGradient.png",
+ "assets/ui/bullet.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/GFWindow_Rec2.png",
  "assets/ui/button.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GCMCButton.png",
  "assets/ui/coin.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_Coin1.png",
  "assets/ui/deco.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GCMCTitleDeco.png",
- "assets/ui/frame.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GCMCWindow_CopperEtched.png",
- "assets/ui/licence.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_License.png"
+ "assets/ui/frame.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFWindow_Base.png",
+ "assets/ui/licence.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_License.png",
+ "assets/ui/line.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFWindow_Line.png",
+ "assets/ui/node.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_WindowRec_New.png",
+ "assets/ui/sel.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFSelected.png"
 }

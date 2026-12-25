@@ -12,9 +12,7 @@
   // url() inside a custom property resolves against the stylesheet that uses it, so pass absolute URLs
   const abs = (p) => new URL(p, location.href).href;
   const root = document.documentElement.style;
-  root.setProperty("--ui-frame", `url("${abs(D.ui.frame)}")`);
-  root.setProperty("--ui-button", `url("${abs(D.ui.button)}")`);
-  root.setProperty("--ui-deco", `url("${abs(D.ui.deco)}")`);
+  for (const k of ["frame", "button", "deco", "node", "line", "band", "sel", "bullet"]) root.setProperty(`--ui-${k}`, `url("${abs(D.ui[k])}")`);
 
   /* ---------------------------------------------------------------- state (BUY-3 licences, loadout) */
   const KEY = "al-codex-v1";

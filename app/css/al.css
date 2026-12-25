@@ -1,21 +1,27 @@
-/* Lapidary Codex — the game's ledger look (DESIGN.md): near-black panels, etched-copper frames, parchment text.
+/* Lapidary Codex — the game's default UI (DESIGN.md, D-037/D-038): black windows with copper hairlines, grey centre
+   bands, parchment text. Every texture is the game's own (data.ui); colours are the game's text styles and brush tints.
    Typeface: sans sibling of the game's Source Han Serif (D-011, A-sans-serif). */
 :root {
   --al-font: "Noto Sans", "Source Han Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --al-text: #dbc8b8;
   --al-dim: rgba(213, 194, 173, .62);
-  --al-label: #dccbae;
+  --al-label: #dccbae;          /* DT_TextStyle_GCMCCommon Default */
   --al-hi: #ffedc1;
   --al-parch: #eadec8;
-  --al-panel: #151515;
-  --al-raised: #242424;
-  --al-bg: #0c0b0a;
-  --al-copper: #b9814f;
-  --al-copper-dim: #6b4a2e;
+  --al-head: #949492;           /* list column headers (Name / Quantity) */
+  --al-stat: #a39d92;           /* stat line label */
+  --al-val: #f1e1c4;            /* stat line value */
+  --al-on: #fce7d3;             /* active tab icon */
+  --al-off: #7a7068;            /* idle tab icon */
+  --al-panel: rgba(0, 0, 0, .75); /* T_GFWindow_Base fill */
+  --al-raised: #1c1c1c;
+  --al-bg: #0b0b0a;
+  --al-copper: #b5967b;         /* T_GFWindow_Line */
+  --al-copper-dim: rgba(181, 150, 123, .35);
   --ok: #8fcf8a;
   --warn: #e3b05c;
   --bad: #e07a6a;
-  --bar: #b9814f;
+  --bar: #d3b889;               /* inventory FacetSortProgress fill */
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -26,79 +32,99 @@ button, select, input { font: inherit; color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .hidden { display: none !important; }
 
-/* header */
-#top { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px 12px 8px; background: linear-gradient(#151515, #121110); border-bottom: 1px solid var(--al-copper-dim); }
-.brand { font-weight: 700; font-size: 17px; color: var(--al-parch); letter-spacing: .02em; align-self: center; white-space: nowrap; }
-.brand span { color: var(--al-copper); }
+/* separator: WBP_GCMCLine (T_GFWindow_Line at 50 %, fading ends) as a 1 px border-image edge */
+.hl-b { border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; }
+.hl-t { border-top: 1px solid transparent; border-image: var(--ui-line) 2 0 0 0 / 1px 0 0 0 stretch; }
+
+/* header: the game's menu strip (T_GFGradient_Black_Left90ToLeft: black fading out to the right) */
+#top { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px 12px 8px; background: linear-gradient(90deg, #000 0%, #000 55%, #0b0b0a 100%); border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; }
+.brand { font-weight: 600; font-size: 18px; color: var(--al-label); letter-spacing: .02em; align-self: center; white-space: nowrap; }
+.brand span { color: var(--al-head); font-weight: 400; }
 .search { grid-column: 1 / -1; }
-.search input { width: 100%; padding: 8px 10px; background: var(--al-raised); border: 1px solid var(--al-copper-dim); border-radius: 2px; }
-.search input::placeholder { color: var(--al-dim); }
+/* the Codex search: a bare field on an underline */
+.search input { width: 100%; padding: 7px 4px; background: transparent; border: 0; border-bottom: 1px solid var(--al-copper-dim); border-radius: 0; }
+.search input:focus { outline: none; border-bottom-color: var(--al-copper); }
+.search input::placeholder { color: var(--al-head); }
 
 /* buttons: the game's T_GCMCButton (copper-cornered dark square) as a 9-slice */
 .btn { background: #0e0e0e; border: 6px solid transparent; border-image: var(--ui-button) 8 fill / 6px stretch; padding: 3px 9px; cursor: pointer; color: var(--al-label); white-space: nowrap; }
 .btn:hover { color: var(--al-hi); }
 .btn.lic { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
 
-/* bottom tabs */
-#tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: flex; background: #121110; border-top: 1px solid var(--al-copper-dim); padding-bottom: env(safe-area-inset-bottom); }
-#tabs a { flex: 1; text-align: center; padding: 14px 4px 12px; color: var(--al-dim); font-weight: 600; letter-spacing: .03em; }
-#tabs a.on { color: var(--al-hi); box-shadow: inset 0 2px 0 var(--al-copper); }
+/* bottom tabs: the menu strip again; active = bright with the window diamond under it, idle = dim (no underline) */
+#tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: flex; background: #000; border-top: 1px solid transparent; border-image: var(--ui-line) 2 0 0 0 / 1px 0 0 0 stretch; padding-bottom: env(safe-area-inset-bottom); }
+#tabs a { position: relative; flex: 1; text-align: center; padding: 13px 4px 15px; color: var(--al-off); font-weight: 600; letter-spacing: .03em; }
+#tabs a.on { color: var(--al-on); }
+#tabs a.on::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 13px; height: 13px; margin-left: -6px; background: var(--ui-node) center / 13px 13px no-repeat; }
 
 main { max-width: 900px; margin: 0 auto; padding: 10px 10px 20px; }
 
-/* framed window: T_GCMCWindow_CopperEtched 9-slice at whole pixels */
-.win { background: var(--al-panel); border: 8px solid transparent; border-image: var(--ui-frame) 16 fill / 8px stretch; padding: 8px 10px; margin: 0 0 12px; }
-.title { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; color: var(--al-parch); font-size: 16px; font-weight: 700; }
+/* window: WBP_GCMCWindow default style = T_GFWindow_Base (black 75 %, copper hairline top and bottom, 15 px slices at
+   1:1) with the Image_Rec diamond centred on the top line */
+.win { position: relative; border-style: solid; border-color: transparent; border-width: 15px 0; border-image: var(--ui-frame) 15 0 fill / 15px 0 stretch; padding: 6px 12px 4px; margin: 14px 0 12px; }
+.win::before { content: ""; position: absolute; left: 50%; top: -20px; width: 25px; height: 25px; margin-left: -12px; background: var(--ui-node) center / 25px 25px no-repeat; }
+.title { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; color: var(--al-label); font-size: 16px; font-weight: 600; }
 .title::before, .title::after { content: ""; flex: 1; height: 15px; background: var(--ui-deco) right center / auto 15px no-repeat; image-rendering: auto; min-width: 20px; }
 .title::after { transform: scaleX(-1); }
-h3 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--al-copper); }
+h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--al-head); }
 .dim { color: var(--al-dim); }
 .small { font-size: 13px; }
 
-/* controls */
-.ctl { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; align-items: center; }
-.ctl label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--al-dim); flex: 1 1 140px; min-width: 0; }
-select, input[type=number] { background: var(--al-raised); border: 1px solid var(--al-copper-dim); border-radius: 2px; padding: 7px 8px; min-width: 0; width: 100%; }
-.switch { display: inline-flex; border: 1px solid var(--al-copper-dim); border-radius: 2px; overflow: hidden; }
-.switch button { background: transparent; border: 0; padding: 7px 14px; cursor: pointer; color: var(--al-dim); }
-.switch button.on { background: var(--al-raised); color: var(--al-hi); box-shadow: inset 0 -2px 0 var(--al-copper); }
+/* controls: the game's combo box = text and a plain triangle on an underline (no box) */
+.ctl { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 10px; align-items: center; }
+.ctl label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--al-head); flex: 1 1 140px; min-width: 0; }
+select, input[type=number] { background: transparent; border: 0; border-bottom: 1px solid var(--al-copper-dim); border-radius: 0; padding: 6px 4px; min-width: 0; width: 100%; color: var(--al-label); }
+select { -webkit-appearance: none; appearance: none; padding-right: 22px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23dccbae'/%3E%3C/svg%3E") right 5px center / 10px 6px no-repeat; }
+select:focus, input[type=number]:focus { outline: none; border-bottom-color: var(--al-copper); }
+select option { background: #111; color: var(--al-label); }
+/* two-way switch: the Deeds Quests / Commissions tabs (selected = grey T_GFSelected box, idle = plain text) */
+.switch { display: inline-flex; gap: 4px; }
+.switch button { background: transparent; border: 0; padding: 6px 14px; cursor: pointer; color: var(--al-head); }
+.switch button.on { background: var(--ui-sel) center / 100% 100% no-repeat; color: var(--al-on); }
 
-/* lists */
-.grp { margin: 14px 0 4px; display: flex; align-items: center; gap: 8px; color: var(--al-copper); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+/* lists: no rules between rows (the game spaces them); hover / tap = T_GFSelected bar at 60 % */
+.grp { margin: 16px 0 4px; display: flex; align-items: center; gap: 8px; color: var(--al-head); font-size: 14px; font-weight: 600; }
+.grp::after { content: ""; flex: 1; height: 1px; background: var(--ui-line) left center / 100% 1px no-repeat; }
 .grp img { width: 20px; height: 20px; opacity: .8; }
 .rows { list-style: none; margin: 0; padding: 0; }
-.row { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 7px 6px; border-bottom: 1px solid #222; cursor: pointer; }
-.row:hover { background: #1b1a18; }
-.row .nm { color: var(--al-parch); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row { position: relative; display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 8px 6px; cursor: pointer; }
+.row:hover::before, .row:active::before { content: ""; position: absolute; inset: 0; background: var(--ui-sel) center / 100% 100% no-repeat; opacity: .6; pointer-events: none; }
+.row > * { position: relative; }
+.row .nm { color: var(--al-label); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .sub { font-size: 12.5px; color: var(--al-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .val { text-align: right; min-width: 74px; }
+.row .val { text-align: right; min-width: 74px; color: var(--al-val); }
 .row.off { opacity: .42; }
 .gi { width: 28px; height: 28px; display: block; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; background: var(--c, #ccc); }
-.bar { height: 4px; background: #2b2723; margin-top: 3px; border-radius: 1px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--bar); }
+/* magnitude bar: the game's progress bar (black track, faint frame, pale fill) */
+.bar { height: 4px; background: #000; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); margin-top: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--bar); opacity: .85; }
 
 /* licence badge */
 .lb { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 .lb img { width: 16px; height: 16px; }
 .lb b { font-weight: 600; color: var(--lc, var(--al-label)); }
 
-/* key-value tables */
+/* key-value tables = the game's stat lines: dim label, bright value, no rules; a plain list gets the ◇ bullet
+   (WBP_DetailItem Icon, GFWindow_Rec2 at 40 % white); a table with a header row keeps one line under the header */
 table.kv { width: 100%; border-collapse: collapse; font-size: 14px; }
-table.kv td { padding: 5px 4px; border-bottom: 1px solid #232120; vertical-align: top; }
-table.kv td:first-child { color: var(--al-dim); }
+table.kv td { padding: 4px 4px; vertical-align: top; color: var(--al-val); }
+table.kv td:first-child { color: var(--al-stat); }
+table.kv:not(:has(th)) td:first-child { padding-left: 22px; position: relative; }
+table.kv:not(:has(th)) td:first-child::before { content: ""; position: absolute; left: 2px; top: 7px; width: 13px; height: 13px; background: rgba(255, 255, 255, .4); -webkit-mask: var(--ui-bullet) center / 13px 13px no-repeat; mask: var(--ui-bullet) center / 13px 13px no-repeat; }
 table.kv td.n { text-align: right; white-space: nowrap; }
-table.kv th { text-align: left; font-weight: 600; font-size: 12px; color: var(--al-copper); padding: 4px; border-bottom: 1px solid var(--al-copper-dim); }
+table.kv th { text-align: left; font-weight: 400; font-size: 13px; color: var(--al-head); padding: 4px; border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; }
 table.kv th.n { text-align: right; }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
-table.kv tr.on td { background: var(--al-raised); } table.kv tr.on td:first-child { color: var(--al-hi); box-shadow: inset 2px 0 0 var(--al-copper); }
+table.kv td.ok { color: var(--ok); } table.kv td.warn { color: var(--warn); } table.kv td.bad { color: var(--bad); }
+table.kv tr.on td { background: var(--ui-sel) center / 100% 100% no-repeat; } table.kv tr.on td:first-child { color: var(--al-on); }
 .ctl label:has(input[type=number]) { flex: 1 1 110px; }
 
 .notes { list-style: none; margin: 0; padding: 0; }
-.notes li { padding: 6px 8px 6px 22px; position: relative; color: var(--al-parch); }
-.notes li::before { content: "◆"; position: absolute; left: 4px; top: 6px; color: var(--al-copper); font-size: 10px; }
-.notes li.effect-drawback::before, .notes li.hard-free::before, .notes li.fragile::before { color: var(--bad); }
+.notes li { padding: 5px 8px 5px 24px; position: relative; color: var(--al-label); }
+.notes li::before { content: ""; position: absolute; left: 3px; top: 9px; width: 13px; height: 13px; background: rgba(255, 255, 255, .4); -webkit-mask: var(--ui-bullet) center / 13px 13px no-repeat; mask: var(--ui-bullet) center / 13px 13px no-repeat; }
+.notes li.effect-drawback::before, .notes li.hard-free::before, .notes li.fragile::before { background: var(--bad); }
 
-.lead { color: var(--al-parch); font-style: normal; margin: 0 0 8px; }
+.lead { color: var(--al-label); font-style: normal; margin: 0 0 8px; }
 details.ex { margin: 8px 0; }
 details.ex summary { cursor: pointer; color: var(--al-hi); font-weight: 600; }
 details.ex p { margin: 6px 0; }
@@ -106,22 +132,21 @@ details.ex p { margin: 6px 0; }
 .link { color: var(--al-hi); cursor: pointer; text-decoration: underline; text-decoration-color: var(--al-copper-dim); text-underline-offset: 2px; }
 
 /* jewellery loadout */
-.slot { display: grid; grid-template-columns: 1fr 86px; gap: 6px; padding: 6px 0; border-bottom: 1px solid #222; }
-.slot .sn { grid-column: 1 / -1; font-size: 12px; color: var(--al-copper); text-transform: uppercase; letter-spacing: .06em; }
+.slot { display: grid; grid-template-columns: 1fr 86px; gap: 6px; padding: 6px 0 8px; border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; }
+.slot .sn { grid-column: 1 / -1; font-size: 13px; color: var(--al-head); }
 .slot .se { grid-column: 1 / -1; font-size: 12.5px; color: var(--al-dim); }
 
-/* overlay */
-#overlay-root { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .6); }
-.ov { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--al-panel); max-width: 720px; margin: 0 auto; border-left: 1px solid var(--al-copper-dim); border-right: 1px solid var(--al-copper-dim); }
-.ovh { display: flex; align-items: center; gap: 8px; padding: 10px 10px; border-bottom: 1px solid var(--al-copper-dim); background: #121110; }
-.ovh h2 { flex: 1; margin: 0; font-size: 17px; color: var(--al-parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* overlay: a full-height window; its header is the item-detail band (T_GFCenterGradient behind name) */
+#overlay-root { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .7); }
+.ov { position: absolute; inset: 0; display: flex; flex-direction: column; background: #070707; max-width: 720px; margin: 0 auto; box-shadow: 0 0 40px #000; }
+.ovh { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; background: var(--ui-band) center / 100% 100% no-repeat, #1b1a1b; border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; }
+.ovh h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; color: var(--al-parch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovb { flex: 1; overflow-y: auto; padding: 12px; -webkit-overflow-scrolling: touch; }
 .hero { display: grid; grid-template-columns: 52px 1fr; gap: 12px; align-items: center; margin-bottom: 10px; }
 .hero .gi { width: 52px; height: 52px; }
-.hero .fam { font-size: 13px; color: var(--al-dim); }
-.lic-list label { display: grid; grid-template-columns: 22px 24px 1fr; gap: 8px; align-items: center; padding: 8px 2px; border-bottom: 1px solid #222; cursor: pointer; }
+.hero .fam { font-size: 13px; color: var(--al-head); }
+.lic-list label { display: grid; grid-template-columns: 22px 24px 1fr; gap: 8px; align-items: center; padding: 8px 2px; cursor: pointer; }
 .lic-list img { width: 24px; height: 24px; }
-input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--al-copper); }
 footer.foot { text-align: center; font-size: 12px; color: var(--al-dim); padding: 10px 0 0; }
 
 @media (min-width: 900px) {
@@ -130,33 +155,34 @@ footer.foot { text-align: center; font-size: 12px; color: var(--al-dim); padding
   #tabs a { flex: 0 1 200px; }
   #tabs { justify-content: center; }
 }
-.cline { padding: 6px 0; border-bottom: 1px solid #222; }
+.cline { padding: 6px 0; }
+.cline + .cline { border-top: 1px solid transparent; border-image: var(--ui-line) 2 0 0 0 / 1px 0 0 0 stretch; }
 .cline:last-of-type { margin-bottom: 6px; }
 .acc { margin: 4px 0 2px; }
-.acc summary { cursor: pointer; color: var(--al-copper); }
+.acc summary { cursor: pointer; color: var(--al-head); }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; box-shadow: 0 0 0 1px #0008, 0 0 6px currentColor; }
 /* collapsible blocks (BUY-7): seller headers with the lit half of the guest sprite, supply lines folded under them */
 details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
 details.fold > summary::-webkit-details-marker { display: none; }
-.chev { margin-left: auto; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--al-copper); border-bottom: 2px solid var(--al-copper); transform: rotate(45deg); transition: transform .15s; position: relative; z-index: 1; }
+.chev { margin-left: auto; flex: none; width: 8px; height: 8px; border-right: 1.5px solid var(--al-label); border-bottom: 1.5px solid var(--al-label); transform: rotate(45deg); transition: transform .15s; position: relative; z-index: 1; }
 details.fold[open] > summary > .chev { transform: rotate(-135deg); }
 details.sel { padding: 0; overflow: hidden; }
 details.sel > summary { position: relative; min-height: 96px; padding: 8px 14px 8px 12px; }
 details.sel > summary .pt { position: absolute; right: 0; top: 0; height: 100%; width: 62%; object-fit: cover; object-position: center bottom; -webkit-mask-image: linear-gradient(to right, transparent, #000 45%); mask-image: linear-gradient(to right, transparent, #000 45%); pointer-events: none; }
 details.sel > summary .selt { position: relative; z-index: 1; min-width: 0; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
-details.sel > summary .nm { color: var(--al-parch); font-size: 16px; font-weight: 700; }
+details.sel > summary .nm { color: var(--al-parch); font-size: 16px; font-weight: 600; }
 details.sel > summary .sub { margin-top: 3px; }
-details.sel[open] > summary { border-bottom: 1px solid var(--al-copper-dim); }
+details.sel[open] > summary { border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; }
 details.sel > .foldb { padding: 4px 10px 8px; }
-details.ln { border-bottom: 1px solid #232120; }
+details.ln { border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; }
 details.ln > summary { padding: 10px 2px; }
-details.ln > summary .lnn { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--al-copper); }
+details.ln > summary .lnn { font-size: 14px; font-weight: 600; color: var(--al-label); }
 details.ln > .foldb { padding: 0 0 8px; }
 .gi.in { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; margin-right: 5px; }
 details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 5px #000); }
-.stone { padding: 6px 0 10px; border-top: 1px solid #232120; }
-.stone:first-child { border-top: 0; }
-.stone .stn { font-weight: 700; margin: 2px 0 4px; }
+.stone { padding: 6px 0 10px; }
+.stone + .stone { border-top: 1px solid transparent; border-image: var(--ui-line) 2 0 0 0 / 1px 0 0 0 stretch; }
+.stone .stn { font-weight: 600; margin: 2px 0 4px; color: var(--al-label); }
 .stone table.kv + table.kv { margin-top: 6px; }
 /* talent tree (TAL-1): the game's WBP_Talent node — white mask textures tinted with its state colours */
 #tabs a .tc { font-size: 11px; color: var(--al-copper); margin-left: 2px; }
@@ -176,8 +202,9 @@ details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 
 .tn.locked { filter: brightness(.42); }
 .tn.sel { filter: drop-shadow(0 0 4px #ffedc1); }
 .tn.locked.sel { filter: brightness(.42) drop-shadow(0 0 4px #ffedc1); }
-.tn .tk { position: absolute; right: 6%; bottom: 6%; font-size: 10px; line-height: 1; color: var(--al-copper); font-weight: 700; }
-.tinfo { border-top: 1px solid var(--al-copper-dim); border-bottom: 1px solid var(--al-copper-dim); padding: 6px 2px; margin: 0 0 10px; }
-.tinfo .tin { color: var(--al-parch); font-weight: 700; }
-.tinfo div + div { margin-top: 2px; }
+.tn .tk { position: absolute; right: 6%; bottom: 6%; font-size: 10px; line-height: 1; color: var(--al-label); font-weight: 700; }
+/* talent info = WBP_TalentInfo: title on T_GFCenterGradient tinted #8AFFA3, stat lines below */
+.tinfo { margin: 0 0 10px; background: rgba(0, 0, 0, .75); border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; padding: 0 0 6px; }
+.tinfo .tin { display: block; margin: 0 0 6px; padding: 6px 13px; color: var(--al-parch); font-weight: 600; text-align: center; background: var(--ui-band) center / 100% 100% no-repeat, #8affa3; background-blend-mode: multiply; }
+.tinfo div + div { margin-top: 2px; padding: 0 8px; }
 @media (max-width: 420px) { #tabs a { font-size: 12.5px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; } }
