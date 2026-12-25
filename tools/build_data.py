@@ -70,10 +70,14 @@ def solid(a):
 
 
 def lit_top(im):
-    px = im.convert('L').point(lambda v: 255 if v > 24 else 0)
-    lit = ImageChops.multiply(im.getchannel('A').point(lambda v: 255 if v > 128 else 0), px)
-    rows = [lit.crop((0, y, im.width, y + 1)).histogram()[255] for y in range(0, im.height, 4)]
-    return next(i * 4 for i, n in enumerate(rows) if n > im.width * 0.03)
+    """first row below the game's black head-and-shoulders silhouette: near-black (< 6) under 3 % of the opaque pixels"""
+    op = im.getchannel('A').point(lambda v: 255 if v > 128 else 0)
+    blk = ImageChops.multiply(op, im.convert('L').point(lambda v: 255 if v < 6 else 0))
+    for y in range(0, im.height, 2):
+        n = op.crop((0, y, im.width, y + 1)).histogram()[255]
+        if n > im.width * 0.03 and blk.crop((0, y, im.width, y + 1)).histogram()[255] < n * 0.03:
+            return y + 4
+    return 0
 
 
 def scene_box(rec):
