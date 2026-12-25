@@ -17,16 +17,18 @@
   /* ---------------------------------------------------------------- state (BUY-3 licences, loadout) */
   const KEY = "al-codex-v1";
   const blankSlots = () => D.slots.map(() => ({ gem: "", power: REF.power }));
-  let st = { lic: D.licences.map(() => true), order: "codex", kind: "gem", top: 9, basis: "top", diff: "Standard", buyMode: "mineral", buyMineral: "", sellMode: "customers", sellOre: "", fold: {}, jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
+  let st = { order: "codex", kind: "gem", top: 9, basis: "top", diff: "Standard", buyMode: "mineral", buyMineral: "", sellMode: "customers", sellOre: "", fold: {}, jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* fresh */ }
   if (!st.fold || typeof st.fold !== "object") st.fold = {};
-  if (Array.isArray(st.lic)) { const i = st.lic.lastIndexOf(true); st.top = i >= 0 ? i + 1 : 1; delete st.lic; } // checkboxes -> one licence (D-030)
+  // checkboxes -> one licence (D-030); only a saved profile can still hold them (the default once did, which reset the licence on every load)
+  if (Array.isArray(st.lic)) { const i = st.lic.lastIndexOf(true); st.top = i >= 0 ? i + 1 : 1; } delete st.lic;
   st.top = Math.min(Math.max(+st.top || D.licences.length, 1), D.licences.length);
   const DIFF = D.calc.difficulty;
   if (!DIFF.levels[st.diff]) st.diff = DIFF.default;
   if (st.buyMode === "torch") st.buyMode = "seller"; // Torch colours tab folded into By seller (D-024)
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
+  if (!st.led || !Array.isArray(st.led.stones) || !Array.isArray(st.led.jewels)) st.led = { v: 1, stones: [], jewels: [] };
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } };
 
   /* talents (TAL-1, TAL-2, TAL-5): the lit set lives in the profile; every number a lit talent moves reads tv(attribute) */
@@ -89,13 +91,13 @@
   /* value basis (D-029): every price and value uses the quality odds and cost scale of one licence per supply line:
      the highest licence turned on (default) or the line's own licence; never below the line's own */
   const basisLic = (s) => (st.basis === "own" ? s.licence || 1 : Math.max(s.licence || 1, topLic()));
-  const lineAt = (o, s) => { const L = basisLic(s), b = (s.byLicence || []).find((x) => x[0] === L); return b ? { lic: L, cost: b[1], q: b[2], k: b[3] || null } : { lic: L, cost: 1, q: o.quality, k: null }; };
+  const lineAt = (o, s, lic) => { const L = lic ? Math.max(s.licence || 1, lic) : basisLic(s), b = (s.byLicence || []).find((x) => x[0] === L); return b ? { lic: L, cost: b[1], q: b[2], k: b[3] || null } : { lic: L, cost: 1, q: o.quality, k: null }; };
   const oreLine = (o) => o.soldBy.find((s) => licOn(s.licence)) || o.soldBy[0] || null;
   const oreAt = (o) => { const ln = oreLine(o); return ln ? lineAt(o, ln) : { lic: null, cost: 1, q: o.quality, k: null }; };
   /* a stone at the basis licence of a supply line (BUY-10): cost, value, and each mineral's size, count and value with
      the licence's size / count / rock scales (formulas.js stoneOf); x(g) = the mineral row with those numbers */
-  function atStone(o, s) {
-    const ln = s || oreLine(o), at = ln ? lineAt(o, ln) : oreAt(o), r = F.stoneOf(D.calc, o, ln, at, MIN);
+  function atStone(o, s, lic) {
+    const ln = s || oreLine(o), at = ln ? lineAt(o, ln, lic) : oreAt(o), r = F.stoneOf(D.calc, o, ln, at, MIN);
     const k = oreSell(); // talents (TAL-5): what the pieces sell for; the purchase price never moves
     if (k !== 1) { r.value *= k; for (const v of Object.values(r.gems)) { v.value *= k; v.perPiece *= k; } }
     const x = (g) => { const v = r.gems[g.id]; return v ? Object.assign({}, g, { avgPiece: v.avgPiece, perPiece: v.perPiece, minPiece: v.minPiece != null ? v.minPiece : g.minPiece, maxPiece: v.maxPiece != null ? v.maxPiece : g.maxPiece, maxCount: v.maxCount != null ? v.maxCount : g.maxCount }) : g; };
@@ -188,7 +190,7 @@
       openCard(a, b);
       return;
     }
-    setTab(["minerals", "buy", "sell", "jewellery", "cut", "talents"].includes(a) ? a : "minerals");
+    setTab(["minerals", "buy", "sell", "jewellery", "cut", "talents", "ledger"].includes(a) ? a : "minerals");
   }
   function setTab(t) {
     if (t !== tab) scrollMem[tab] = scrollY;
@@ -202,8 +204,8 @@
     $("#lic").textContent = licSummary();
     const pts = F.pointsSpent(TREE, lit);
     $('#tabs [data-tab="talents"]').innerHTML = "Talents" + (pts ? ` <b class="tc">${pts}</b>` : "");
-    main.innerHTML = (tab === "buy" ? viewBuy() : tab === "sell" ? viewSell() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : tab === "talents" ? viewTalents() : viewMinerals())
-      + `<footer class="foot">${talNote()}Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables.<br>Contents value = every gem chiselled out cleanly and sold uncut at average size, quality and starting damage; the uncut stone sells for less. Rock sizes and damage are averages over sampled stones of the game's own generator; corruption is not counted.</footer>`;
+    main.innerHTML = (tab === "buy" ? viewBuy() : tab === "sell" ? viewSell() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : tab === "talents" ? viewTalents() : tab === "ledger" ? viewLedger() : viewMinerals())
+      + `<footer class="foot">${talNote()}${tab === "ledger" ? "Expected values in the ledger: rough = the piece as logged, pure and unquickened; cut = the cut, score and weight kept set in Faceting.<br>" : ""}Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables.<br>Contents value = every gem chiselled out cleanly and sold uncut at average size, quality and starting damage; the uncut stone sells for less. Rock sizes and damage are averages over sampled stones of the game's own generator; corruption is not counted.</footer>`;
   }
 
   /* ---------------------------------------------------------------- Minerals (COD-1) */
@@ -389,6 +391,7 @@
     const val = a && a.valueAvg ? `${n0(a.valueAvg)}${profit != null ? ` <span class="${profit < 0 ? "bad" : "dim"}">(${profit < 0 ? "−" : ""}${n0(Math.abs(profit))} / ${profit < 0 ? "−" : ""}${pct(Math.abs(profit) / a.valueAvg)})</span>` : ""}` : "–";
     return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}</div>`
       + `<table class="kv"><tr><td>Purchase price</td><td class="n">${cost}</td></tr><tr><td>Contents value</td><td class="n">${val}</td></tr></table>`
+      + `<p class="small"><button class="btn" data-logbuy="${esc(l.id)}|${esc(o.id)}">Log this buy</button></p>`
       + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr><td>${gi(MIN[g.id], "in")}${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">No gems</td></tr>`}</table>`
       + (glowHosts.length ? `<p class="small">Host rock: ${glowHosts.map((g) => `${mlink(g.id)} ${torchTag(g.id, shades)}`).join("; ")}</p>` : "") + `</div>`;
   }
@@ -780,6 +783,404 @@
     const k = [["Ore Sell", oreSell()], ["Faceted Gem Sell", gemSell()], ["Jewellery Attribute Effects", tv("JewelryEffect")]].filter(([, v]) => Math.abs(v - 1) > 1e-9);
     return k.length ? `Values include your talents: ${k.map(([n, v]) => `${n} ×${trim(v, 3)}`).join(" · ")}.<br>` : "";
   }
+
+  /* ---------------------------------------------------------------- Ledger (LED-1..6, LED-8; D-036, SPEC § 5.11) */
+  // the player's own record, kept in the profile store (st.led); expected values come from the same functions as Buying
+  // and Faceting at the entry's licence and difficulty with the lit talents (P8)
+  const LINE = {};
+  for (const s of D.sellers) for (const l of s.lines) LINE[l.id] = { s, l };
+  let seq = 0;
+  const uid = () => Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 5);
+  const num = (v) => Math.max(0, +v || 0);
+  const stoneOfLed = (id) => st.led.stones.find((x) => x.id === id);
+  const pieceOf = (s, id) => s.pieces.find((x) => x.id === id);
+  const allPieces = () => st.led.stones.flatMap((s) => s.pieces.map((p) => ({ s, p })));
+  const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day), ...st.led.jewels.map((j) => j.day));
+  const BUYERS = [["Commission", "Commission"], ...D.selling.customers.map((c) => [c.id, c.name]), ["Other", "Other buyer"]];
+  const buyerName = (k) => (BUYERS.find((b) => b[0] === k) || [k, k])[1];
+  const METALS = D.minerals.filter((m) => m.role === "metal").sort((a, b) => a.name.localeCompare(b.name));
+  const opt = (list, cur) => list.map(([k, n]) => `<option value="${esc(k)}"${String(k) === String(cur) ? " selected" : ""}>${esc(n)}</option>`).join("");
+  const LIC_OPTS = () => D.licences.map((l) => [l.level, l.name]);
+  const signed = (v) => (v < 0 ? "−" : "") + n0(Math.abs(v));
+
+  /* a buy's expectation (LED-1): the Buying card's price range and contents value at the entry's licence and difficulty */
+  function buyExpect(b) {
+    const o = ORE[b.ore];
+    if (!o) return null;
+    const ln = o.soldBy.find((x) => x.line === b.line) || null, SA = atStone(o, ln, b.licence), r = SA.r, m = F.buyMult(D.calc, b.diff, true);
+    const rd = (v) => (v == null ? null : Math.round(v * m));
+    return { SA, o, ln, min: rd(r.costMin), avg: rd(r.costAvg), max: rd(r.costMax), value: r.value };
+  }
+  // the pieces list starts from the line's expected contents (LED-2): average count and size, the likeliest quality
+  function prefill(b) {
+    const E = buyExpect(b);
+    if (!E) return [];
+    // likeliest tier; equally likely tiers -> the one nearest Ordinary (trade 1)
+    const q = E.SA.at.q, top = Math.max(...q), out = [];
+    const qid = C.qualities.filter((x, i) => q[i] > top - 1e-6).sort((a, b) => Math.abs(a.trade - 1) - Math.abs(b.trade - 1))[0].id;
+    const gems = E.o.minerals.filter((g) => g.layer === "gem" && E.SA.r.gems[g.id]).sort((a, b) => b.chance - a.chance || E.SA.r.gems[b.id].perPiece - E.SA.r.gems[a.id].perPiece);
+    for (const g of gems) {
+      const v = E.SA.r.gems[g.id];
+      for (let i = 0; i < Math.round(v.pieces); i++) out.push({ id: uid(), mineral: g.id, weight: Math.round(v.avgPiece), quality: qid, dmg: 0, state: "stock" });
+    }
+    if (!out.length && gems.length) { const v = E.SA.r.gems[gems[0].id]; out.push({ id: uid(), mineral: gems[0].id, weight: Math.round(v.avgPiece), quality: qid, dmg: 0, state: "stock" }); }
+    return out;
+  }
+  /* a piece's expected sale (LED-4): rough = oreValue, cut = gem price with the Faceting tab's cut, score and weight kept */
+  function pieceExp(p) {
+    const m = MIN[p.mineral], q = QUAL[p.quality] || QUAL.Common;
+    if (!m || p.state === "broken") return { raw: 0, cut: 0 };
+    const qe = m.qualityEnabled, w = num(p.weight);
+    const stone = { weight: w, price: m.price, purity: 1, damage: Math.min(1, num(p.dmg) / 100), trade: qe ? q.trade : 1, power: qe ? q.power : 1, quickened: 0 };
+    const k = C.gem, ct = CUT[st.fc.cut] || CUT[REF.cut], keep = Math.min(1, num(st.fc.keep) / 100);
+    const can = m.facetable && m.price > 0 && w >= k.MinFacetVoxelNum && w <= k.MaxFacetVoxelNum;
+    return { raw: F.oreValue(C, stone) * oreSell(),
+      cut: can ? F.gem(C, Object.assign({}, stone, { weight: w * keep, addend: ct.addend, score: num(st.fc.score) })).price * gemSell() : 0 };
+  }
+  // jewellery credit back to each gem's stone (LED-5, DQ-11): sale minus metal, shared by each gem's own value
+  function jewelShares(j) {
+    const gv = j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); const e = x ? pieceExp(Object.assign({}, x.p, { state: "stock" })) : { raw: 0, cut: 0 }; return e.cut || e.raw; });
+    return F.jewelShare(num(j.price), num(j.metalCost), gv);
+  }
+  function credits() {
+    const c = {};
+    for (const j of st.led.jewels) jewelShares(j).forEach((v, i) => { c[j.gems[i]] = v; });
+    return c;
+  }
+  function book(s, cr) {
+    cr = cr || credits();
+    let returned = 0;
+    const stockP = [], exp = [];
+    for (const p of s.pieces) {
+      if (p.state === "sold" && p.sale) returned += num(p.sale.price);
+      else if (p.state === "jewel") returned += cr[p.id] || 0;
+      else if (p.state === "stock") { stockP.push(p); exp.push(pieceExp(p)); }
+    }
+    return Object.assign(F.breakEven(num(s.paid), returned, exp), { stockP, exp });
+  }
+  function verdictTxt(B) {
+    if (B.verdict === "profit") return `<span class="ok">Profit ${n0(B.amount)}</span>`;
+    if (B.verdict === "covered") return `<span class="ok">Covered</span>`;
+    if (B.verdict === "short") return `<span class="warn">Needs ${n0(B.amount)} more</span>`;
+    return `<span class="bad">${B.stockP.length ? "Best case loss" : "Loss"} ${n0(B.amount)}</span>`;
+  }
+  const stoneName = (s) => (ORE[s.ore] ? ORE[s.ore].name : "Unknown stone");
+  const sellerTxt = (s) => (LINE[s.line] ? `${LINE[s.line].s.name} · ${LINE[s.line].l.name}` : "");
+  const pieceName = (p) => `${MIN[p.mineral] ? MIN[p.mineral].name : p.mineral} ${n0(num(p.weight))} g`;
+  const qualTxt = (p) => (MIN[p.mineral] && MIN[p.mineral].qualityEnabled && QUAL[p.quality] ? QUAL[p.quality].name : "");
+
+  function viewLedger() {
+    const L = st.led, cr = credits(), du = F.dues(D.calc, st.top, st.diff);
+    const stock = allPieces().filter((x) => x.p.state === "stock");
+    let h = `<div class="ctl"><button class="btn" data-led="buy">Log a buy</button>${stock.length ? `<button class="btn" data-led="jewel">Log a jewellery sale</button>` : ""}</div>`;
+    if (!L.stones.length) h += `<p class="dim">Log a stone you bought to see what its pieces must still fetch.</p>`;
+    else {
+      const rows = L.stones.slice().sort((a, b) => b.day - a.day).map((s) => {
+        const B = book(s, cr);
+        return `<li class="row" data-ledstone="${esc(s.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(stoneName(s))}</div><div class="sub">Day ${s.day} · ${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}</div></div>`
+          + `<div class="val">${verdictTxt(B)}<div class="small dim">${B.stockP.length ? `${B.stockP.length} in stock` : "closed"}</div></div></li>`;
+      }).join("");
+      h += `<div class="win"><div class="title">Stones</div><ul class="rows">${rows}</ul></div>`;
+    }
+    if (L.jewels.length) {
+      h += `<div class="win"><div class="title">Jewellery sold</div><ul class="rows">${L.jewels.slice().sort((a, b) => b.day - a.day).map((j) => `<li class="row" data-ledjewel="${esc(j.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? mname(x.p.mineral) : "?"; }).join(" + "))}${MIN[j.metal] ? " in " + esc(MIN[j.metal].name) : ""}</div><div class="sub">Day ${j.day} · ${esc(buyerName(j.buyer))}</div></div><div class="val">${signed(num(j.price) - num(j.metalCost))}<div class="small dim">net</div></div></li>`).join("")}</ul></div>`;
+    }
+    // day net vs the association dues (LED-6)
+    const moves = L.stones.map((s) => ({ day: s.day, paid: num(s.paid) }))
+      .concat(allPieces().filter((x) => x.p.state === "sold" && x.p.sale).map((x) => ({ day: x.p.sale.day, sold: num(x.p.sale.price) })))
+      .concat(L.jewels.map((j) => ({ day: j.day, sold: num(j.price) - num(j.metalCost) })));
+    if (moves.length) {
+      const N = F.dayNet(moves, du.perDay);
+      h += `<div class="win"><div class="title">Days</div><p class="small">${du.fee ? `Dues at ${esc(LIC[st.top].name)}, ${esc(st.diff)}: ${n0(du.fee)} every ${du.period} days = <b>${trim(du.perDay, 1)} a day</b> to clear.` : `No dues at ${esc(LIC[st.top].name)}.`}</p>`
+        + `<table class="kv"><tr><th>Day</th><th class="n">Bought</th><th class="n">Sold</th><th class="n">Net</th></tr>`
+        + N.rows.slice().reverse().map((r) => `<tr><td>${r.day}</td><td class="n">${n0(r.paid)}</td><td class="n">${n0(r.sold)}</td><td class="n ${r.short > 0 ? "bad" : "ok"}">${signed(r.net)}${r.short > 0 && du.perDay ? `<div class="small">short ${n0(r.short)}</div>` : ""}</td></tr>`).join("")
+        + `<tr class="on"><td>Average over ${N.span} day${N.span > 1 ? "s" : ""}</td><td></td><td></td><td class="n ${N.short > 0 ? "bad" : "ok"}">${signed(N.avg)}${N.short > 0 && du.perDay ? `<div class="small">short ${n0(N.short)}</div>` : ""}</td></tr></table></div>`;
+    }
+    h += `<div class="win"><div class="title">Back up</div><p class="small dim">Kept in this browser only.</p><div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button></div></div>`;
+    return h;
+  }
+
+  /* buy form (LED-1): new from "Log a buy" / "Log this buy", or editing a stone's buy */
+  function buyLayer(init, editId) {
+    const f = Object.assign({ day: lastDay(), seller: "", line: "", ore: "", licence: st.top, diff: st.diff, paid: "" }, init);
+    const fix = () => {
+      if (f.line && LINE[f.line]) f.seller = LINE[f.line].s.id;
+      if (!SELL[f.seller]) f.seller = D.sellers[0].id;
+      const lines = SELL[f.seller].lines;
+      if (!lines.some((l) => l.id === f.line)) f.line = (lines.find((l) => licOn(l.licence)) || lines[0]).id;
+      const ores = LINE[f.line].l.ores.filter((x) => ORE[x.ore]);
+      if (!ores.some((x) => x.ore === f.ore)) f.ore = ores[0].ore;
+    };
+    const exTxt = () => {
+      const E = buyExpect(f);
+      if (!E) return "";
+      const paid = num(f.paid);
+      return `<table class="kv"><tr><td>Expected price</td><td class="n">${E.avg != null ? `${n0(E.avg)} <span class="dim">(${n0(E.min)}–${n0(E.max)})</span>` : "–"}</td></tr>`
+        + `<tr><td>Contents value</td><td class="n">${n0(E.value)}${paid ? ` <span class="${E.value < paid ? "bad" : "dim"}">(${signed(E.value - paid)})</span>` : ""}</td></tr></table>`;
+    };
+    const layer = { title: editId ? "Edit the buy" : "Log a buy" };
+    layer.render = () => {
+      fix();
+      const S = SELL[f.seller], ores = LINE[f.line].l.ores.filter((x) => ORE[x.ore]);
+      return `<div class="ctl"><label>Seller<select data-bf="seller">${opt(D.sellers.map((s) => [s.id, s.name]), f.seller)}</select></label>`
+        + (S.lines.length > 1 ? `<label>Supply line<select data-bf="line">${opt(S.lines.map((l) => [l.id, `${l.name} · ${licShort(l.licence)}`]), f.line)}</select></label>` : "") + `</div>`
+        + (ores.length > 1 ? `<div class="ctl"><label>Stone<select data-bf="ore">${opt(ores.map((x) => [x.ore, ORE[x.ore].name]), f.ore)}</select></label></div>` : `<p class="small"><b>${esc(ORE[f.ore].name)}</b></p>`)
+        + `<div class="ctl"><label>Licence<select data-bf="licence">${opt(LIC_OPTS(), f.licence)}</select></label><label>Difficulty<select data-bf="diff">${opt(DIFF.order.map((k) => [k, k]), f.diff)}</select></label></div>`
+        + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-bf="day"></label><label>Price paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.paid)}" data-bf="paid" id="bf-paid"></label></div>`
+        + `<div id="bf-ex">${exTxt()}</div>`
+        + `<div class="ctl"><button class="btn" data-bact="save">${editId ? "Save the buy" : "Log the buy"}</button>${editId ? `<button class="btn" data-bact="del">${layer.arm ? "Tap again to delete the stone" : "Delete the stone"}</button>` : ""}</div>`;
+    };
+    layer.bind = (el) => {
+      if (!editId && !layer.focused) { layer.focused = true; const p = $("#bf-paid", el); if (p) p.focus(); }
+      el.addEventListener("input", (e) => {
+        const k = e.target.dataset.bf;
+        if (k === "paid" || k === "day") { f[k] = e.target.value; $("#bf-ex", el).innerHTML = exTxt(); }
+      });
+      el.addEventListener("change", (e) => {
+        const k = e.target.dataset.bf;
+        if (!k || k === "paid" || k === "day") return;
+        f[k] = k === "licence" ? +e.target.value : e.target.value;
+        if (k === "seller") f.line = "";
+        drawOv(true);
+      });
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-bact]");
+        if (!b) return;
+        if (b.dataset.bact === "del") {
+          if (!layer.arm) { layer.arm = true; drawOv(true); return; }
+          st.led.stones = st.led.stones.filter((s) => s.id !== editId);
+          const gone = new Set(allPieces().map((x) => x.p.id));
+          st.led.jewels.forEach((j) => { j.gems = j.gems.filter((id) => gone.has(id)); });
+          st.led.jewels = st.led.jewels.filter((j) => j.gems.length);
+          persist(); closeAll(); return;
+        }
+        const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), seller: f.seller, line: f.line, ore: f.ore, licence: +f.licence, diff: f.diff, paid: Math.round(num(f.paid)) };
+        if (editId) { Object.assign(stoneOfLed(editId), rec); persist(); closeOv(); return; }
+        const s = Object.assign({ id: uid() }, rec, { pieces: prefill(rec) });
+        st.led.stones.push(s); persist();
+        stack[stack.length - 1] = stoneLayer(s.id); drawOv();
+      });
+    };
+    return layer;
+  }
+
+  /* stone card (LED-2..4): the buy, its pieces (edit the prefilled list), the break-even */
+  function stoneLayer(id) {
+    const layer = { get title() { const s = stoneOfLed(id); return s ? esc(stoneName(s)) : "Stone"; } };
+    const mOpts = (s, cur) => {
+      const inStone = new Set((ORE[s.ore] ? ORE[s.ore].minerals : []).map((g) => g.id));
+      const a = D.minerals.filter((m) => inStone.has(m.id)), b = D.minerals.filter((m) => !inStone.has(m.id) && m.price > 0).sort((x, y) => x.name.localeCompare(y.name));
+      const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
+      return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
+    };
+    const valTxt = (p) => { const e = pieceExp(p); return `Rough ${n0(e.raw)}${e.cut ? ` · cut ${n0(e.cut)}` : ""}`; };
+    const beTxt = (s) => {
+      const B = book(s), E = buyExpect(s);
+      let h = `<table class="kv"><tr><td>Paid</td><td class="n">${n0(num(s.paid))}</td></tr><tr><td>Returned so far</td><td class="n">${n0(B.returned)}</td></tr>`
+        + `<tr><td>${B.need > 0 ? "Still needed" : "Ahead by"}</td><td class="n">${n0(Math.abs(B.need))}</td></tr></table><p><b>${verdictTxt(B)}</b></p>`;
+      if (B.stockP.length && B.need > 0) {
+        h += `<table class="kv"><tr><th>In stock</th><th class="n">Best sale</th><th class="n">Must fetch</th></tr>`
+          + B.stockP.map((p, i) => { const e = B.exp[i], cut = e.cut > e.raw; return `<tr><td>${esc(pieceName(p))}</td><td class="n">${e.cut || e.raw ? `${cut ? "cut" : "rough"} ${n0(B.best[i])}` : "–"}</td><td class="n ${B.least[i] > B.best[i] ? "bad" : ""}">${n0(B.least[i])}</td></tr>`; }).join("") + `</table>`;
+      }
+      if (!B.stockP.length && E) h += `<p class="small">Expected contents value at purchase ${n0(E.value)} (${signed(E.value - num(s.paid))} on the price); you made ${signed(-B.need)}.</p>`;
+      return h;
+    };
+    layer.render = () => {
+      const s = stoneOfLed(id);
+      if (!s) return `<p class="dim">This stone is no longer in the ledger.</p>`;
+      const E = buyExpect(s), cr = credits();
+      let h = `<div class="win"><div class="title">The buy</div><table class="kv"><tr><td>Day</td><td class="n">${s.day}</td></tr><tr><td>From</td><td class="n">${esc(sellerTxt(s))}</td></tr>`
+        + `<tr><td>Licence</td><td class="n">${esc(licShort(s.licence))} · ${esc(s.diff)}</td></tr>`
+        + `<tr><td>Paid</td><td class="n">${n0(num(s.paid))}${E && E.avg != null ? `<div class="small dim">expected ${n0(E.avg)} (${n0(E.min)}–${n0(E.max)})</div>` : ""}</td></tr></table>`
+        + `<p><button class="btn" data-pact="edit">Edit the buy</button></p></div>`;
+      h += `<div class="win"><div class="title">Pieces</div>`;
+      for (const p of s.pieces) {
+        const m = MIN[p.mineral];
+        if (p.state === "stock") {
+          h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral)}</select></label></div>`
+            + `<div class="ctl"><label>Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
+            + (m && m.qualityEnabled ? `<label>Quality<select data-pf="quality" data-pid="${esc(p.id)}">${opt(C.qualities.map((q) => [q.id, q.name]), p.quality)}</select></label>` : "")
+            + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label></div>`
+            + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>`
+            + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button><button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Tap again to delete" : "Delete"}</button></div></div>`;
+        } else {
+          const st2 = p.state === "sold" && p.sale ? `Sold ${p.sale.form === "cut" ? `cut${CUT[p.sale.cut] ? " (" + esc(CUT[p.sale.cut].name) + ")" : ""}` : "rough"} for <b>${n0(num(p.sale.price))}</b> ${p.sale.buyer === "Commission" ? "for a commission" : "to " + esc(buyerName(p.sale.buyer))}, day ${p.sale.day}`
+            : p.state === "jewel" ? `In jewellery · credited <b>${n0(cr[p.id] || 0)}</b>` : `<span class="bad">Broken or lost</span> · counts 0`;
+          const acts = p.state === "sold" ? `<button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Edit the sale</button>`
+            : p.state === "broken" ? `<button class="btn" data-pact="restore" data-pid="${esc(p.id)}">Put back in stock</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Tap again to delete" : "Delete"}</button>`
+            : `<button class="btn" data-pact="jewel" data-pid="${esc(p.id)}">Open the jewellery sale</button>`;
+          h += `<div class="stone${p.state === "broken" ? " dim" : ""}"><div class="stn">${esc(pieceName(p))}${qualTxt(p) ? ` <span class="dim small">${esc(qualTxt(p))}</span>` : ""}</div><div class="small">${st2}</div><div class="ctl acts">${acts}</div></div>`;
+        }
+      }
+      h += `<p><button class="btn" data-pact="add">Add a piece</button></p></div>`;
+      h += `<div class="win"><div class="title">Break-even</div><div id="be-out">${beTxt(s)}</div></div>`;
+      return h;
+    };
+    layer.bind = (el) => {
+      const s = stoneOfLed(id);
+      if (!s) return;
+      const refresh = (p) => { const v = $(`[data-pv="${CSS.escape(p.id)}"]`, el); if (v) v.innerHTML = valTxt(p); $("#be-out", el).innerHTML = beTxt(s); };
+      el.addEventListener("input", (e) => {
+        const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
+        if (!p || t.tagName === "SELECT") return;
+        p[t.dataset.pf] = t.value; persist(); refresh(p);
+      });
+      el.addEventListener("change", (e) => {
+        const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
+        if (!p || t.tagName !== "SELECT") return;
+        p[t.dataset.pf] = t.value; persist(); drawOv(true);
+      });
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-pact]");
+        if (!b) return;
+        const a = b.dataset.pact, p = b.dataset.pid && pieceOf(s, b.dataset.pid);
+        if (a !== "del") layer.arm = null;
+        if (a === "edit") { openOv(buyLayer(s, s.id)); return; }
+        if (a === "sell" && p) { openOv(sellLayer(s.id, p.id)); return; }
+        if (a === "jewel" && p) { const j = st.led.jewels.find((x) => x.gems.includes(p.id)); if (j) openOv(jewelLayer(j.id)); return; }
+        if (a === "add") { const last = s.pieces[s.pieces.length - 1]; s.pieces.push({ id: uid(), mineral: last ? last.mineral : ((ORE[s.ore] || { minerals: [] }).minerals.find((g) => g.layer === "gem") || { id: D.minerals[0].id }).id, weight: last ? last.weight : 10, quality: last ? last.quality : "Common", dmg: 0, state: "stock" }); }
+        if (a === "broken" && p) p.state = "broken";
+        if (a === "restore" && p) p.state = "stock";
+        if (a === "del" && p) {
+          if (layer.arm !== p.id) { layer.arm = p.id; drawOv(true); return; }
+          s.pieces = s.pieces.filter((x) => x !== p); layer.arm = null;
+        }
+        persist(); drawOv(true);
+      });
+    };
+    return layer;
+  }
+
+  /* sale of one piece (LED-3) */
+  function sellLayer(sid, pid) {
+    const s = stoneOfLed(sid), p = pieceOf(s, pid), e = pieceExp(Object.assign({}, p, { state: "stock" }));
+    const f = Object.assign({ day: lastDay(), buyer: "Commission", form: e.cut > e.raw ? "cut" : "raw", cut: st.fc.cut, price: "" }, p.sale || {});
+    const layer = { title: esc(pieceName(p)) };
+    layer.render = () => `<p class="small">Expected: rough ${n0(e.raw)}${e.cut ? ` · cut ${n0(e.cut)}` : ""}</p>`
+      + `<div class="ctl"><label>Sold<select data-sf="form">${opt([["raw", "Rough"], ["cut", "Cut"]], f.form)}</select></label>`
+      + (f.form === "cut" ? `<label>Cut<select data-sf="cut">${opt(C.cuts.map((c) => [c.id, c.name]), f.cut)}</select></label>` : "") + `</div>`
+      + `<div class="ctl"><label>Sold to<select data-sf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
+      + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-sf="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-sf="price" id="sf-price"></label></div>`
+      + `<div class="ctl"><button class="btn" data-sact="save">${p.sale ? "Save the sale" : "Log the sale"}</button>${p.sale ? `<button class="btn" data-sact="undo">Undo the sale</button>` : ""}</div>`;
+    layer.bind = (el) => {
+      if (!layer.focused) { layer.focused = true; if (!p.sale) $("#sf-price", el).focus(); }
+      el.addEventListener("input", (ev) => { const k = ev.target.dataset.sf; if (k && ev.target.tagName !== "SELECT") f[k] = ev.target.value; });
+      el.addEventListener("change", (ev) => { const k = ev.target.dataset.sf; if (k && ev.target.tagName === "SELECT") { f[k] = ev.target.value; drawOv(true); } });
+      el.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-sact]");
+        if (!b) return;
+        if (b.dataset.sact === "undo") { delete p.sale; p.state = "stock"; }
+        else { p.sale = { day: Math.max(1, Math.round(num(f.day)) || 1), buyer: f.buyer, form: f.form, price: Math.round(num(f.price)) }; if (f.form === "cut") p.sale.cut = f.cut; p.state = "sold"; }
+        persist(); closeOv();
+      });
+    };
+    return layer;
+  }
+
+  /* jewellery sale (LED-5): gems picked from stock, metal and its cost, sale; credited back per DQ-11 */
+  function jewelLayer(jid) {
+    const j0 = jid && st.led.jewels.find((x) => x.id === jid);
+    const f = j0 ? JSON.parse(JSON.stringify(j0)) : { day: lastDay(), gems: [], metal: (METALS.find((m) => /Silver/.test(m.name)) || METALS[0]).id, metalCost: "", buyer: "Commission", price: "" };
+    const layer = { title: j0 ? "Jewellery sale" : "Log a jewellery sale" };
+    const pick = () => allPieces().filter((x) => x.p.state === "stock" || (j0 && j0.gems.includes(x.p.id)));
+    const shareTxt = () => {
+      if (!f.gems.length) return `<p class="small dim">Tick the gems it holds.</p>`;
+      const sh = jewelShares(f);
+      return `<table class="kv"><tr><th>Gem</th><th class="n">Credit to its stone</th></tr>${f.gems.map((id, i) => { const x = allPieces().find((y) => y.p.id === id); return `<tr><td>${x ? esc(pieceName(x.p)) : "?"}</td><td class="n">${signed(sh[i])}</td></tr>`; }).join("")}`
+        + `<tr class="on"><td>Net (sale − metal)</td><td class="n">${signed(num(f.price) - num(f.metalCost))}</td></tr></table>`;
+    };
+    layer.render = () => `<div class="win"><div class="title">Gems</div>${pick().map(({ s, p }) => `<label class="lg"><input type="checkbox" data-jg="${esc(p.id)}"${f.gems.includes(p.id) ? " checked" : ""}> ${esc(pieceName(p))} <span class="dim small">${esc(qualTxt(p))} · ${esc(stoneName(s))}, day ${s.day}</span></label>`).join("") || `<p class="dim">No gem in stock.</p>`}</div>`
+      + `<div class="win"><div class="title">The sale</div><div class="ctl"><label>Metal<select data-jf="metal">${opt(METALS.map((m) => [m.id, m.name]), f.metal)}</select></label><label>Metal cost<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.metalCost)}" data-jf="metalCost"></label></div>`
+      + `<div class="ctl"><label>Sold to<select data-jf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
+      + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-jf="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-jf="price"></label></div>`
+      + `<div id="jf-sh">${shareTxt()}</div></div>`
+      + `<div class="ctl"><button class="btn" data-jact="save"${f.gems.length ? "" : " disabled"}>${j0 ? "Save the sale" : "Log the sale"}</button>${j0 ? `<button class="btn" data-jact="del">${layer.arm ? "Tap again to delete" : "Delete the sale"}</button>` : ""}</div>`;
+    layer.bind = (el) => {
+      el.addEventListener("input", (e) => { const k = e.target.dataset.jf; if (k && e.target.tagName !== "SELECT") { f[k] = e.target.value; $("#jf-sh", el).innerHTML = shareTxt(); } });
+      el.addEventListener("change", (e) => {
+        const t = e.target;
+        if (t.dataset.jg) { f.gems = t.checked ? f.gems.concat(t.dataset.jg) : f.gems.filter((x) => x !== t.dataset.jg); drawOv(true); return; }
+        if (t.dataset.jf && t.tagName === "SELECT") { f[t.dataset.jf] = t.value; drawOv(true); }
+      });
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-jact]");
+        if (!b) return;
+        const setState = (ids, v) => { for (const x of allPieces()) if (ids.includes(x.p.id)) x.p.state = v; };
+        if (b.dataset.jact === "del") {
+          if (!layer.arm) { layer.arm = true; drawOv(true); return; }
+          setState(j0.gems, "stock"); st.led.jewels = st.led.jewels.filter((x) => x !== j0);
+        } else {
+          const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), gems: f.gems.slice(), metal: f.metal, metalCost: Math.round(num(f.metalCost)), buyer: f.buyer, price: Math.round(num(f.price)) };
+          if (j0) { setState(j0.gems, "stock"); Object.assign(j0, rec); } else st.led.jewels.push(Object.assign({ id: uid() }, rec));
+          setState(rec.gems, "jewel");
+        }
+        persist(); closeOv();
+      });
+    };
+    return layer;
+  }
+
+  /* back up (LED-8): the ledger as a JSON file; import merges new entries by id or replaces the ledger */
+  function exportLedger() {
+    const blob = new Blob([JSON.stringify(Object.assign({ app: "lapidary-codex-ledger" }, st.led), null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `lapidary-ledger-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function cleanLedger(x) {
+    if (!x || !Array.isArray(x.stones)) return null;
+    const stones = x.stones.filter((s) => s && s.id && Array.isArray(s.pieces)).map((s) => Object.assign({}, s, { pieces: s.pieces.filter((p) => p && p.id) }));
+    return { v: 1, stones, jewels: Array.isArray(x.jewels) ? x.jewels.filter((j) => j && j.id && Array.isArray(j.gems)) : [] };
+  }
+  function importLayer(data, err) {
+    return { title: "Import a ledger", render: () => (err ? `<p class="bad">${esc(err)}</p>`
+      : `<p>The file holds ${data.stones.length} stone${data.stones.length === 1 ? "" : "s"} and ${data.jewels.length} jewellery sale${data.jewels.length === 1 ? "" : "s"}.</p>`
+        + `<div class="ctl"><button class="btn" data-iact="merge">Merge into my ledger</button><button class="btn" data-iact="replace">Replace my ledger</button></div>`),
+    bind: (el) => el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-iact]");
+      if (!b) return;
+      if (b.dataset.iact === "replace") st.led = data;
+      else {
+        const has = new Set(st.led.stones.map((s) => s.id)), hasJ = new Set(st.led.jewels.map((j) => j.id));
+        st.led.stones.push(...data.stones.filter((s) => !has.has(s.id)));
+        st.led.jewels.push(...data.jewels.filter((j) => !hasJ.has(j.id)));
+      }
+      persist(); closeAll();
+    }) };
+  }
+  const fileIn = document.createElement("input");
+  fileIn.type = "file"; fileIn.accept = ".json,application/json"; fileIn.hidden = true;
+  document.body.appendChild(fileIn);
+  fileIn.addEventListener("change", () => {
+    const file = fileIn.files[0];
+    fileIn.value = "";
+    if (!file) return;
+    file.text().then((t) => {
+      let data = null;
+      try { data = cleanLedger(JSON.parse(t)); } catch (e) { /* not JSON */ }
+      openOv(data ? importLayer(data) : importLayer(null, "That file is not a Lapidary Codex ledger."));
+    });
+  });
+  main.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-led],[data-ledstone],[data-ledjewel]");
+    if (!b) return;
+    if (b.dataset.ledstone) openOv(stoneLayer(b.dataset.ledstone));
+    else if (b.dataset.ledjewel) openOv(jewelLayer(b.dataset.ledjewel));
+    else if (b.dataset.led === "buy") openOv(buyLayer({}));
+    else if (b.dataset.led === "jewel") openOv(jewelLayer(null));
+    else if (b.dataset.led === "export") exportLedger();
+    else if (b.dataset.led === "import") fileIn.click();
+  });
+  // "Log this buy" on a Buying card (LED-1): the form opens prefilled with that line and stone
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-logbuy]");
+    if (!b) return;
+    e.preventDefault();
+    const [line, ore] = b.dataset.logbuy.split("|");
+    openOv(buyLayer({ line, ore }));
+  });
 
   /* ---------------------------------------------------------------- events */
   main.addEventListener("input", (e) => {

@@ -249,7 +249,42 @@
     return out;
   }
 
-  const api = { canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  /* Ledger (LED-4..6, SPEC § 5.11): app-side bookkeeping on the player's own figures, no game rule of its own except the
+     dues. Break-even of one stone: paid, returned so far, stock = [{raw, cut}] expected values of its unsold pieces.
+     least[i] = what piece i must fetch when every other stock piece fetches its best expected value (floor 0). */
+  function breakEven(paid, returned, stock) {
+    const best = stock.map((p) => Math.max(p.raw || 0, p.cut || 0)), sum = best.reduce((s, v) => s + v, 0);
+    const need = paid - returned, least = best.map((b) => Math.max(0, need - (sum - b)));
+    const verdict = need < 0 ? "profit" : need === 0 ? "covered" : stock.length && sum >= need ? "short" : "loss";
+    return { returned, need, best, sum, least, verdict, amount: verdict === "profit" ? -need : verdict === "loss" ? need - sum : need };
+  }
+  // DQ-11: a jewellery sale minus its metal, shared among its gems by each gem's own value (equal shares when none has one)
+  function jewelShare(price, metalCost, values) {
+    const net = price - metalCost, S = values.reduce((s, v) => s + Math.max(v, 0), 0);
+    return values.map((v) => (S > 0 ? (net * Math.max(v, 0)) / S : net / values.length));
+  }
+  /* 03_shop.md "Reputation and licences": GetAssociationFeeForLevel (c:145542070) = RoundToInt(AssociationFees[level] x
+     AssociationFeeMultiplier), debited every AssociationFeePeriodDays; licences without a fee pay 0 */
+  function dues(c, licence, diff) {
+    const base = ((c.fees || {}).base || {})[licence] || 0, L = ((c.difficulty || {}).levels || {})[diff];
+    const fee = base ? Math.max(0, halfEven(base * Math.max(L ? L.associationFee : 1, 0) * 2 + 0.5) >> 1) : 0;
+    return { fee, period: c.fees.periodDays, perDay: fee / c.fees.periodDays };
+  }
+  /* day net (LED-6): moves = [{day, paid?, sold?}] -> rows per day {day, paid, sold, net, short}; the average runs over
+     every day from the first to the last logged (dues fall due on quiet days too) */
+  function dayNet(moves, perDay) {
+    const by = {};
+    for (const m of moves) {
+      const r = by[m.day] || (by[m.day] = { day: m.day, paid: 0, sold: 0 });
+      r.paid += m.paid || 0; r.sold += m.sold || 0;
+    }
+    const rows = Object.values(by).sort((a, b) => a.day - b.day);
+    for (const r of rows) { r.net = r.sold - r.paid; r.short = Math.max(0, perDay - r.net); }
+    const span = rows.length ? rows[rows.length - 1].day - rows[0].day + 1 : 0, total = rows.reduce((s, r) => s + r.net, 0);
+    return { rows, span, total, avg: span ? total / span : 0, short: span ? Math.max(0, perDay - total / span) : 0 };
+  }
+
+  const api = { breakEven, jewelShare, dues, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

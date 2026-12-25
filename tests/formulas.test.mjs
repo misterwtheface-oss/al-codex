@@ -78,6 +78,8 @@ near("difficulty Tight item", F.buyMult(AL.calc, "Tight", false), 1.5, 1e-6);
 near("difficulty Relaxed ore", F.buyMult(AL.calc, "Relaxed", true), 0.8, 1e-6);
 near("difficulty Standard / unknown", F.buyMult(AL.calc, "Standard", true) + F.buyMult(AL.calc, "Nope", true), 2, 0);
 near("Citrine Ore R1 cost Tight", Math.round(citS.costAvg * F.buyMult(AL.calc, "Tight", true)), 134, 0);
+near("LED-6 shipped ladder: L3 Tight 75 per day", F.dues(AL.calc, 3, "Tight").perDay, 75, 0);
+near("LED-6 shipped ladder: L9 Standard 900 per day", F.dues(AL.calc, 9, "Standard").perDay, 900, 0);
 near("Citrine Ore R1 cost Relaxed", Math.round(citS.costAvg * F.buyMult(AL.calc, "Relaxed", true)), 97, 0);
 // parity with the extract (build_codex.py stone_at -> soldBy[].atOwn / atTop) for every stone and line: within 1 coin
 for (const [key, lic] of [["atOwn", (l) => l.licence], ["atTop", (l) => Math.max(l.licence || 1, TOP)]]) {
@@ -145,6 +147,29 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
   const all = chain("Timesaver"), lit = lightAll(all);
   near("points spent = sum of costs", F.pointsSpent(tree, lit), [...lit].reduce((s, id) => s + tree.find((t) => t.id === id).cost, 0), 0);
   near("unlight cascades to dependents", F.unlight(tree, lit, all[0].id).size, lit.size - all.length, 0);
+}
+
+// Ledger (LED-4..6, SPEC § 5.11)
+{
+  const b = F.breakEven(134, 90, [{ raw: 60, cut: 75 }]);
+  near("LED-4 needs 44 more", b.need, 44, 0);
+  near("LED-4 verdict short (can cover)", b.verdict === "short" ? 1 : 0, 1, 0);
+  near("LED-4 least the last piece must fetch", b.least[0], 44, 0);
+  const two = F.breakEven(134, 0, [{ raw: 60, cut: 75 }, { raw: 50, cut: 0 }]);
+  near("LED-4 least with another piece at its best", two.least[0], 84, 0);
+  near("LED-4 best-case loss", F.breakEven(134, 20, [{ raw: 30, cut: 40 }]).amount, 74, 0);
+  near("LED-4 profit", F.breakEven(134, 150, []).amount, 16, 0);
+  const sh = F.jewelShare(500, 100, [300, 100]);
+  near("LED-5 shares by gem value", sh[0], 300, 1e-9);
+  near("LED-5 shares sum to the net", sh[0] + sh[1], 400, 1e-9);
+  const c = { fees: { base: { 3: 200, 4: 250 }, periodDays: 4 }, difficulty: { levels: { Standard: { associationFee: 1 }, Tight: { associationFee: 1.5 }, Relaxed: { associationFee: 0.5 } } } };
+  near("LED-6 L3 Standard dues per day", F.dues(c, 3, "Standard").perDay, 50, 0);
+  near("LED-6 L3 Tight dues per day", F.dues(c, 3, "Tight").perDay, 75, 0);
+  near("LED-6 L4 Relaxed fee", F.dues(c, 4, "Relaxed").fee, 125, 0);
+  near("LED-6 no fee below Gold", F.dues(c, 2, "Tight").perDay, 0, 0);
+  const d = F.dayNet([{ day: 5, paid: 100 }, { day: 5, sold: 160 }], 75);
+  near("LED-6 day net 60 on Tight is short by 15", d.rows[0].short, 15, 0);
+  near("LED-6 average spans quiet days", F.dayNet([{ day: 1, sold: 100 }, { day: 4, sold: 100 }], 50).avg, 50, 0);
 }
 
 console.log(fails ? `${fails} failed` : "all passed");

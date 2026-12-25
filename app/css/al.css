@@ -208,3 +208,8 @@ details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 
 .tinfo .tin { display: block; margin: 0 0 6px; padding: 6px 13px; color: var(--al-parch); font-weight: 600; text-align: center; background: var(--ui-band) center / 100% 100% no-repeat, #8affa3; background-blend-mode: multiply; }
 .tinfo div + div { margin-top: 2px; padding: 0 8px; }
 @media (max-width: 420px) { #tabs a { font-size: 12.5px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; } }
+/* ledger (LED-1..8): piece blocks reuse .stone; action rows stay compact; gem pick list for a jewellery sale */
+.acts { margin: 6px 0 0; gap: 6px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.lg { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
+.lg input { accent-color: var(--al-copper); }
