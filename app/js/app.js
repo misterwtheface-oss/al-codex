@@ -537,8 +537,8 @@
       + `<div class="win"><div class="title">Who takes what it holds</div>${stoneTakers(o)}</div>`;
   }
   function viewSell() {
-    const sw = `<div class="ctl"><div class="switch">${[["customers", "Customers"], ["stone", "By stone"]].map(([k, n]) => `<button data-sellmode="${k}" class="${st.sellMode === k ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
-    return sw + (st.sellMode === "stone" ? sellByStone() : sellCustomers());
+    const sw = `<div class="ctl"><div class="switch">${[["customers", "Customers"], ["bycust", "By customer"], ["stone", "By stone"]].map(([k, n]) => `<button data-sellmode="${k}" class="${st.sellMode === k ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
+    return sw + (st.sellMode === "stone" ? sellByStone() : st.sellMode === "bycust" ? sellByCustomer() : sellCustomers());
   }
   function sellCustomers() {
     const rows = D.selling.customers.map(custSummary).filter(Boolean).sort((a, b) => b.mid.factor - a.mid.factor || b.top.factor - a.top.factor);
@@ -556,6 +556,19 @@
       + cl.map(([n, f]) => `<tr><td>${esc(n)}</td><td class="n ${f > 1 ? "" : "warn"}">${f > 1 ? plus(f) : "No bonus"}</td></tr>`).join("")
       + `</table></div>`;
     return h;
+  }
+  /* By customer (SEL-6): one header per commission customer with their seated counter sprite, as By seller; the card folds under it */
+  function sellByCustomer() {
+    const rows = D.selling.customers.map(custSummary).filter(Boolean);
+    if (!rows.length) return `<p>No customer offers commissions at the licences you chose.</p>`;
+    let h = "";
+    for (const r of rows) {
+      const c = r.c, lo = Math.min(...r.lines.map((l) => l.licences[0])), hi = Math.max(...r.lines.map((l) => l.licences[1]));
+      const head = `${c.portrait ? `<img class="pt" src="${esc(c.portrait)}" alt="" loading="lazy">` : ""}<div class="selt"><div class="nm">${esc(c.name)}</div>`
+        + `<div class="sub">${esc([...new Set(r.lines.map((l) => TYPE[l.type]))].join(", "))}</div><div class="sub">${licSpan([lo, hi])} · ${bonus(r.mid)} typical, ${bonus(r.top)} best</div></div>`;
+      h += fold("c:" + c.id, "sel win", head, custBody(c) + `<p class="small"><a class="link" href="#/c/${encodeURIComponent(c.id)}" data-open="c:${esc(c.id)}">Open ${esc(c.name)}</a></p>`);
+    }
+    return `<p class="small"><a class="link" href="#" data-foldall="1">Open all</a> · <a class="link" href="#" data-foldall="0">Close all</a></p>${h}`;
   }
   function asks(l) {
     const parts = [], many = Object.keys(l.share).length > 1;
@@ -576,34 +589,34 @@
   function customerCard(id) {
     const c = CUST[id];
     if (!c) return null;
-    const render = () => {
-      const on = c.lines.filter(lineOn), lines = on.length ? on : c.lines;
-      let h = on.length ? "" : `<p class="dim">No commissions from ${esc(c.name)} at the licences you chose; showing all.</p>`;
-      const groups = new Map();
-      for (const l of lines) {
-        const k = l.type + "|" + l.tiers.map((t) => t.factor + ":" + t.p).join(",");
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(l);
-      }
-      for (const g of groups.values()) {
-        const l0 = g[0], pmax = Math.max(...l0.tiers.map((t) => t.p));
-        const pays = l0.conditions.filter((x) => x.factor > 1), free = l0.conditions.filter((x) => x.factor <= 1);
-        h += `<div class="win"><div class="title">${esc(TYPE[l0.type])} commissions</div>`
-          + g.map((l) => `<div class="cline"><div>${licSpan(l.licences)}</div>${asks(l)}${l.scenario ? `<div class="small dim"><i>“${esc(l.scenario)}”</i></div>` : ""}${acceptList(l)}</div>`).join("")
-          + `<table class="kv"><tr><th>Bonus</th><th class="n">Chance</th><th class="n">This or better</th></tr>`
-          + l0.tiers.map((t, i) => `<tr><td>${bonus(t)}${i === 0 ? ' <span class="dim small">best</span>' : t.factor === l0.median ? ' <span class="dim small">typical</span>' : ""}</td><td class="n">${pct(t.p)}${bar(t.p, pmax)}</td><td class="n">${pct(t.atLeast)}</td></tr>`).join("")
-          + `</table><p class="small">${pays.map((x) => `${esc(x.label)} ${plus(x.factor)}`).join(" · ")}`
-          + (free.length ? `<br><span class="warn">No bonus:</span> ${free.map((x) => esc(x.label)).join(", ")}` : "") + `</p>`
-          + (l0.multiplier !== 1 ? `<p class="small">${esc(c.name)} raises the bonus part by ×${l0.multiplier}.</p>` : "")
-          + `<table class="kv"><tr><td>Time to deliver</td><td class="n">${Array.isArray(l0.days) ? l0.days.join("–") : l0.days} days</td></tr>`
-          + (l0.reputation ? `<tr><td>Reputation on delivery</td><td class="n">${l0.reputation}</td></tr>` : "")
-          + (l0.deposit ? `<tr><td>Deposit</td><td class="n">${n0(l0.deposit)}</td></tr>` : "")
-          + (l0.failPenalty ? `<tr><td>Reputation lost if dropped</td><td class="n">${l0.failPenalty}</td></tr>` : "")
-          + `</table></div>`;
-      }
-      return h;
-    };
-    return { title: esc(c.name), render };
+    return { title: esc(c.name), render: () => custBody(c) };
+  }
+  function custBody(c) {
+    const on = c.lines.filter(lineOn), lines = on.length ? on : c.lines;
+    let h = on.length ? "" : `<p class="dim">No commissions from ${esc(c.name)} at the licences you chose; showing all.</p>`;
+    const groups = new Map();
+    for (const l of lines) {
+      const k = l.type + "|" + l.tiers.map((t) => t.factor + ":" + t.p).join(",");
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(l);
+    }
+    for (const g of groups.values()) {
+      const l0 = g[0], pmax = Math.max(...l0.tiers.map((t) => t.p));
+      const pays = l0.conditions.filter((x) => x.factor > 1), free = l0.conditions.filter((x) => x.factor <= 1);
+      h += `<div class="win"><div class="title">${esc(TYPE[l0.type])} commissions</div>`
+        + g.map((l) => `<div class="cline"><div>${licSpan(l.licences)}</div>${asks(l)}${l.scenario ? `<div class="small dim"><i>“${esc(l.scenario)}”</i></div>` : ""}${acceptList(l)}</div>`).join("")
+        + `<table class="kv"><tr><th>Bonus</th><th class="n">Chance</th><th class="n">This or better</th></tr>`
+        + l0.tiers.map((t, i) => `<tr><td>${bonus(t)}${i === 0 ? ' <span class="dim small">best</span>' : t.factor === l0.median ? ' <span class="dim small">typical</span>' : ""}</td><td class="n">${pct(t.p)}${bar(t.p, pmax)}</td><td class="n">${pct(t.atLeast)}</td></tr>`).join("")
+        + `</table><p class="small">${pays.map((x) => `${esc(x.label)} ${plus(x.factor)}`).join(" · ")}`
+        + (free.length ? `<br><span class="warn">No bonus:</span> ${free.map((x) => esc(x.label)).join(", ")}` : "") + `</p>`
+        + (l0.multiplier !== 1 ? `<p class="small">${esc(c.name)} raises the bonus part by ×${l0.multiplier}.</p>` : "")
+        + `<table class="kv"><tr><td>Time to deliver</td><td class="n">${Array.isArray(l0.days) ? l0.days.join("–") : l0.days} days</td></tr>`
+        + (l0.reputation ? `<tr><td>Reputation on delivery</td><td class="n">${l0.reputation}</td></tr>` : "")
+        + (l0.deposit ? `<tr><td>Deposit</td><td class="n">${n0(l0.deposit)}</td></tr>` : "")
+        + (l0.failPenalty ? `<tr><td>Reputation lost if dropped</td><td class="n">${l0.failPenalty}</td></tr>` : "")
+        + `</table></div>`;
+    }
+    return h;
   }
 
   /* ---------------------------------------------------------------- Jewellery (JWL-1..3) */

@@ -62,7 +62,9 @@ for l in codex['licences']:
 # counter mesh with its own wood, arm plane, from the game's camera; data/app/counter.json). Shipped here cut to the lit
 # part above the desk (the game draws head and shoulders as a black silhouette) plus a desk band below its back edge.
 DESK_H = 150  # desk band below the counter's back edge (scene pixels)
-scenes = {r['seller']: r for r in json.load(open(os.path.join(X, 'data', 'app', 'counter.json'), encoding='utf-8'))['records']}
+_recs = json.load(open(os.path.join(X, 'data', 'app', 'counter.json'), encoding='utf-8'))['records']
+scenes = {r['seller']: r for r in _recs if 'seller' in r}
+guest_scenes = {r['guest']: r for r in _recs if 'guest' in r}   # SEL-6: commission customers' counter sprite
 
 
 def solid(a):
@@ -95,6 +97,16 @@ for s_ in codex['sellers']:
         s_['portrait'] = sh.ver(sh.ship(rec['file'], 'seller', 'p_%x' % int(key[2:], 16), size=480, quality=82, box=scene_box(rec)))
     elif STRICT and had:
         sys.exit('seller %s has a sprite but no counter scene (run _al_extract/tools/build_counter.py)' % s_['id'])
+
+guest_ids = {g['id'] for g in codex.get('guests', [])}
+for c in codex['selling']['customers']:
+    rec = guest_scenes.get(c.pop('guest', None) or '')
+    c['portrait'] = None
+    if rec:
+        key = os.path.basename(rec['file'])[:-4]
+        c['portrait'] = sh.ver(sh.ship(rec['file'], 'guest', 'p_%x' % int(key[2:], 16), size=480, quality=82, box=scene_box(rec)))
+    elif STRICT and c['id'] in guest_ids:
+        sys.exit('customer %s has a sprite but no counter scene (run _al_extract/tools/build_counter.py)' % c['id'])
 
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',
@@ -143,6 +155,7 @@ for m in minerals:
         if b['rock'] not in ids: errors.append('mineral %s best rock %s not in codex' % (m['id'], b['rock']))
 sh.check([f['icon'] for f in data['families'] if f['icon']] + [l['icon'] for l in data['licences'] if l['icon']]
          + [v for v in data['ui'].values() if v] + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')]
+         + [c['portrait'] for c in data['selling']['customers'] if c.get('portrait')]
          + list(tal['frames'].values()) + [t['icon'] for t in tal['tree']])
 errors += ['talent %s has no icon' % t['id'] for t in tal['tree'] if not t['icon']]
 errors += ['seller %s has no portrait' % s_['name'] for s_ in data['sellers'] if not s_.get('portrait')]
