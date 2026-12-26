@@ -1153,7 +1153,9 @@
     const layer = { get title() { const s = stoneOfLed(id); return s ? esc(stoneName(s)) : "Stone"; } };
     const mOpts = (s, cur) => {
       const inStone = new Set(s.start ? START.minerals : s.gift && GSTONE[s.gift] ? GSTONE[s.gift].pieces.map((p) => p.mineral) : (ORE[s.ore] ? ORE[s.ore].minerals : []).map((g) => g.id));
-      const a = D.minerals.filter((m) => inStone.has(m.id)), b = D.minerals.filter((m) => !inStone.has(m.id) && m.price > 0).sort((x, y) => x.name.localeCompare(y.name));
+      // pieces are gems and sold-as-ore stones only: waste rock, decoys and metals are never kept (a saved one stays listed)
+      const keep = (m) => gemLike(m) || m.id === cur;
+      const a = D.minerals.filter((m) => inStone.has(m.id) && keep(m)), b = D.minerals.filter((m) => !inStone.has(m.id) && m.price > 0 && keep(m)).sort((x, y) => x.name.localeCompare(y.name));
       const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
       return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
     };
@@ -1229,7 +1231,7 @@
         if (a === "edit") { openOv(buyLayer(s, s.id)); return; }
         if (a === "sell" && p) { openOv(sellLayer(s.id, p.id)); return; }
         if (a === "jewel" && p) { const j = st.led.jewels.find((x) => x.gems.includes(p.id)); if (j) openOv(jewelLayer(j.id)); return; }
-        if (a === "add") { const last = s.pieces[s.pieces.length - 1]; s.pieces.push({ id: uid(), mineral: last ? last.mineral : ((ORE[s.ore] || { minerals: [] }).minerals.find((g) => g.layer === "gem") || { id: D.minerals[0].id }).id, weight: last ? last.weight : 10, quality: last ? last.quality : "Common", dmg: 0, state: "stock" }); }
+        if (a === "add") { const last = s.pieces[s.pieces.length - 1]; s.pieces.push({ id: uid(), mineral: last ? last.mineral : ((ORE[s.ore] || { minerals: [] }).minerals.find((g) => g.layer === "gem") || D.minerals.find(gemLike)).id, weight: last ? last.weight : 10, quality: last ? last.quality : "Common", dmg: 0, state: "stock" }); }
         if (a === "broken" && p) p.state = "broken";
         if (a === "restore" && p) p.state = "stock";
         if (a === "del" && p) {
