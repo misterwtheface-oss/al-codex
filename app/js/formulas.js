@@ -270,7 +270,7 @@
     const fee = base ? Math.max(0, halfEven(base * Math.max(L ? L.associationFee : 1, 0) * 2 + 0.5) >> 1) : 0;
     return { fee, period: c.fees.periodDays, perDay: fee / c.fees.periodDays, afloat: Math.ceil(fee / c.fees.periodDays) };
   }
-  /* dues calendar (LED-15, LED-18; 03_shop.md "Dues calendar"): the account opens on day 1 at the licence held then
+  /* dues calendar (LED-15, LED-18; 08_association_dues.md "Dues calendar"): the account opens on day 1 at the licence held then
      (c:145797d70), bills fall on firstDueDay + k x period (c:145795900), each bill = the fee of the period just ended,
      then a queued upgrade fee takes over (RegisterNextLicense c:1457973c0 sets NextPeriodFee; an upgrade on a bill day
      comes after that morning's bill). upgrades = [{day, licence}] -> bills [{day, licence, fee}] up to toDay and, per
