@@ -1007,7 +1007,10 @@
     const resNow = reserveAt(days), RB = F.reserveBonus(D.reserve, resNow);
     DC.net = byDay;
     for (const m of mv) if (m.dues && byDay[m.day]) byDay[m.day].dues = (byDay[m.day].dues || 0) + m.dues;
-    let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Money now</td><td class="n ${cash < 0 ? "bad" : ""}">${n0(cash)}</td></tr>`
+    // LED-26: dues are the last thing a pay day does, so on that day Money now is before the fee, with what can be spent and still pay it
+    const payNow = DC.bills.find((x) => x.day === days), held = payNow ? cash + payNow.fee : cash;
+    let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Money now</td><td class="n ${held < 0 ? "bad" : ""}">${n0(held)}</td></tr>`
+      + (payNow ? `<tr><td>Free to spend today</td><td class="n ${cash < 0 ? "bad" : ""}">${n0(cash)}<div class="small dim">keeps ${n0(payNow.fee)} for tonight's dues</div></td></tr>` : "")
       + `<tr><td>Reserve fund</td><td class="n">${n0(resNow)}<div class="small dim">Max Awareness +${RB.bonus}${RB.next ? ` · +${RB.bonus + D.reserve.step} at ${n0(RB.next)}` : ""}</div></td></tr>`
       + `<tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
       + `<tr><td>Net over ${days} day${days > 1 ? "s" : ""}</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total)}</td></tr>`
