@@ -873,8 +873,10 @@
   }
   const stoneName = (s) => (s.start ? START.name : ORE[s.ore] ? ORE[s.ore].name : "Unknown stone");
   const sellerTxt = (s) => (LINE[s.line] ? `${LINE[s.line].s.name} · ${LINE[s.line].l.name}` : "");
-  const pieceName = (p) => `${MIN[p.mineral] ? MIN[p.mineral].name : p.mineral} ${n0(num(p.weight))} g`;
   const qualTxt = (p) => (MIN[p.mineral] && MIN[p.mineral].qualityEnabled && QUAL[p.quality] ? QUAL[p.quality].name : "");
+  // quality leads the name ("Crude Rutile 17 g"); minerals without quality tiers show the mineral alone
+  const gemName = (p) => (qualTxt(p) ? qualTxt(p) + " " : "") + mname(p.mineral);
+  const pieceName = (p) => `${gemName(p)} ${n0(num(p.weight))} g`;
 
   /* your record per ore line and seller (LED-7): logged stones of that line and ore, averages beside the card's
      expected figures; absent with none logged */
@@ -944,7 +946,7 @@
     for (const { s, p } of allPieces().filter((x) => x.p.state === "sold" && x.p.sale && x.p.sale.day === d))
       items.push(row(`data-ledsale="${esc(s.id)}|${esc(p.id)}"`, `Sold ${esc(pieceName(p))}`, `<div class="sub">${p.sale.form === "cut" ? "cut" : "rough"} · ${esc(p.sale.buyer === "Commission" ? "commission" : buyerName(p.sale.buyer))} · from ${esc(stoneName(s))}, day ${s.day}</div>`, n0(num(p.sale.price)), "ok"));
     for (const j of L.jewels.filter((y) => y.day === d))
-      items.push(row(`data-ledjewel="${esc(j.id)}"`, `Jewellery: ${esc(j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? mname(x.p.mineral) : "?"; }).join(" + "))}`, `<div class="sub">${MIN[j.metal] ? esc(MIN[j.metal].name) + " −" + n0(num(j.metalCost)) + " · " : ""}${esc(buyerName(j.buyer))}</div>`, n0(num(j.price)), "ok"));
+      items.push(row(`data-ledjewel="${esc(j.id)}"`, `Jewellery: ${esc(j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? gemName(x.p) : "?"; }).join(" + "))}`, `<div class="sub">${MIN[j.metal] ? esc(MIN[j.metal].name) + " −" + n0(num(j.metalCost)) + " · " : ""}${esc(buyerName(j.buyer))}</div>`, n0(num(j.price)), "ok"));
     for (const x of L.income.filter((y) => y.day === d))
       items.push(row(`data-ledincome="${esc(x.id)}"`, esc(x.note || incomeName(x.source)), `<div class="sub">${esc(incomeName(x.source))}</div>`, num(x.amount) ? n0(num(x.amount)) : "", "ok"));
     const acts = [["buy", "Log a purchase"], ["sale", "Log a sale"], ["income", "Log income or an event"], ["lic", "Log a licence upgrade"]];
@@ -986,7 +988,7 @@
   function pickSaleLayer(day) {
     const stock = allPieces().filter((x) => x.p.state === "stock").sort((a, b) => b.s.day - a.s.day);
     return { title: `Log a sale · day ${day}`, render: () => (stock.length
-      ? `<p><button class="btn" data-pick="jewel">Sell gems as jewellery</button></p><ul class="rows">${stock.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, esc(pieceName(p)), `<div class="sub">${esc(qualTxt(p))}${qualTxt(p) ? " · " : ""}${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(Math.max(e.raw, e.cut))}<div class="small dim">projected</div>`); }).join("")}</ul>`
+      ? `<p><button class="btn" data-pick="jewel">Sell gems as jewellery</button></p><ul class="rows">${stock.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, esc(pieceName(p)), `<div class="sub">${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(Math.max(e.raw, e.cut))}<div class="small dim">projected</div>`); }).join("")}</ul>`
       : `<p class="dim">Nothing in stock.</p>`),
     bind: (el) => el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-pick]");
@@ -1145,7 +1147,7 @@
           const acts = p.state === "sold" ? `<button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Edit the sale</button>`
             : p.state === "broken" ? `<button class="btn" data-pact="restore" data-pid="${esc(p.id)}">Put back in stock</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Tap again to delete" : "Delete"}</button>`
             : `<button class="btn" data-pact="jewel" data-pid="${esc(p.id)}">Open the jewellery sale</button>`;
-          h += `<div class="stone${p.state === "broken" ? " dim" : ""}"><div class="stn">${esc(pieceName(p))}${qualTxt(p) ? ` <span class="dim small">${esc(qualTxt(p))}</span>` : ""}</div><div class="small">${st2}</div><div class="ctl acts">${acts}</div></div>`;
+          h += `<div class="stone${p.state === "broken" ? " dim" : ""}"><div class="stn">${esc(pieceName(p))}</div><div class="small">${st2}</div><div class="ctl acts">${acts}</div></div>`;
         }
       }
       h += `<p><button class="btn" data-pact="add">Add a piece</button></p></div>`;
@@ -1229,7 +1231,7 @@
       return `<table class="kv"><tr><th>Gem</th><th class="n">Credit to its stone</th></tr>${f.gems.map((id, i) => { const x = allPieces().find((y) => y.p.id === id); return `<tr><td>${x ? esc(pieceName(x.p)) : "?"}</td><td class="n">${signed(sh[i])}</td></tr>`; }).join("")}`
         + `<tr class="on"><td>Net (sale − metal)</td><td class="n">${signed(num(f.price) - num(f.metalCost))}</td></tr></table>`;
     };
-    layer.render = () => `<div class="win"><div class="title">Gems</div>${pick().map(({ s, p }) => `<label class="lg"><input type="checkbox" data-jg="${esc(p.id)}"${f.gems.includes(p.id) ? " checked" : ""}> ${esc(pieceName(p))} <span class="dim small">${esc(qualTxt(p))} · ${esc(stoneName(s))}, day ${s.day}</span></label>`).join("") || `<p class="dim">No gem in stock.</p>`}</div>`
+    layer.render = () => `<div class="win"><div class="title">Gems</div>${pick().map(({ s, p }) => `<label class="lg"><input type="checkbox" data-jg="${esc(p.id)}"${f.gems.includes(p.id) ? " checked" : ""}> ${esc(pieceName(p))} <span class="dim small">${esc(stoneName(s))}, day ${s.day}</span></label>`).join("") || `<p class="dim">No gem in stock.</p>`}</div>`
       + `<div class="win"><div class="title">The sale</div><div class="ctl"><label>Metal<select data-jf="metal">${opt(METALS.map((m) => [m.id, m.name]), f.metal)}</select></label><label>Metal cost<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.metalCost)}" data-jf="metalCost"></label></div>`
       + `<div class="ctl"><label>Sold to<select data-jf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
       + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-jf="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-jf="price"></label></div>`
