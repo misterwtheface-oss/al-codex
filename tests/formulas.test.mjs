@@ -50,8 +50,8 @@ near("curve 100", F.curve(C.scoreCurve, 100), 1.39, 0.005);
 near("curve 130", F.curve(C.scoreCurve, 130), 1.74, 0.005);
 near("curve 200 flat", F.curve(C.scoreCurve, 200), 2);
 // 01 ore worked example: 1,000 voxels Garnet (2.0) in 1,200, 10 % damage, Fine -> 9,775; undamaged factor 1.2
-near("ore Garnet", F.oreValue(C, { weight: 1000, price: 2, purity: 1000 / 1200, damage: 0.1, trade: 1.3 }), 9775, 1);
-near("ore undamaged x1.2", F.oreValue(C, { weight: 10, price: 1, purity: 1, damage: 0, trade: 1 }) / Math.pow(10, 1.3), 1.2);
+near("ore Garnet", F.roughValue(C, { weight: 1000, price: 2, purity: 1000 / 1200, damage: 0.1, trade: 1.3 }), 9775, 1);
+near("ore undamaged x1.2", F.roughValue(C, { weight: 10, price: 1, purity: 1, damage: 0, trade: 1 }) / Math.pow(10, 1.3), 1.2);
 // 02 gem worked example: 60 g Rutile (1.3), 0.98, 5 %, Table Cut +0.3, Fine, score 90 -> ~1,037, power ~3.95
 const g = F.gem(C, { weight: 60, price: 1.3, purity: 0.98, damage: 0.05, trade: 1.3, power: 1.1, addend: 0.3, score: 90 });
 near("gem Rutile price", g.price, 1037, 3);
@@ -200,6 +200,19 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
   near("LED-19 starting money Tight", F.startMoney(AL.calc, "Tight"), 200, 0);
   near("LED-19 unknown difficulty takes Standard", F.startMoney(AL.calc, "Nope"), 250, 0);
   near("LED-6 average spans quiet days", F.dayNet([{ day: 1, sold: 100 }, { day: 4, sold: 100 }], 50).avg, 50, 0);
+}
+
+// REV-1 one rough-value function: a mineral page's reference piece and a Ledger piece go through pieceRough, which is
+// roughValue on the same numbers; stoneOf's expected pieces call roughValue too (w13 / dF form = weight / damage form)
+{
+  const MINS0 = Object.fromEntries(AL.minerals.map((m) => [m.id, m])), rut = AL.minerals.find((m) => m.name === "Rutile");
+  const fine = AL.calc.qualities.find((q) => q.id === "Fine").trade;
+  near("REV-1 Rutile 60 g Fine page = ledger", F.pieceRough(AL.calc, rut, { weight: 60, quality: "Fine", purity: 0.98, damage: 0.05 }),
+    F.roughValue(AL.calc, { weight: 60, price: rut.price, purity: 0.98, damage: 0.05, trade: fine }), 1e-9);
+  const k = AL.calc.ore, dF = Math.max(0.3, Math.pow(0.95, k.OreValueDamageExponent) + 0.2 * Math.pow(1 - 0.05 * 3.3333, 2));
+  near("REV-1 expected-piece form", F.roughValue(AL.calc, { w13: Math.pow(17, k.OreValueGrowthFactor), dF, price: rut.price, trade: 1 }),
+    F.pieceRough(AL.calc, Object.assign({}, rut, { qualityEnabled: false }), { weight: 17, damage: 0.05 }), 1e-9);
+  void MINS0;
 }
 
 console.log(fails ? `${fails} failed` : "all passed");

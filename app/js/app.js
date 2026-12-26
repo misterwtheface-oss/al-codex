@@ -215,7 +215,10 @@
   const ORDERS = [["codex", "Codex families"], ["az", "A–Z"], ["value", "Value"], ["rank", "Gem rank"], ["allure", "Allure"], ["hardness", "Hardness"], ["toughness", "Toughness"]];
   const KINDS = [["gem", "Gems"], ["waste", "Waste rock"], ["other", "Metals and other"], ["all", "Everything"]];
   const kindOf = (m) => (m.role === "gem" ? "gem" : m.role === "waste" || m.role === "decoy" ? "waste" : "other");
-  const refVal = (m) => (m.refGem ? m.refGem.value : 0);
+  // REV-1: a mineral's value = the rough sale of one reference piece (the reference gem's weight, quality, purity and
+  // breakage, uncut) through the Ledger's own function; talents (Ore Sell) included
+  const REF_PIECE = { weight: REF.weight, quality: REF.quality, purity: REF.purity, damage: REF.damage };
+  const refVal = (m) => (m.role === "gem" || m.role === "valuable" ? F.pieceRough(D.calc, m, REF_PIECE) * oreSell() : 0);
   function viewMinerals() {
     const list = D.minerals.filter((m) => st.kind === "all" || kindOf(m) === st.kind);
     const field = { value: ["Value", refVal], rank: ["Gem rank", (m) => m.gemRank || 0], allure: ["Allure", (m) => (m.refGem ? m.refGem.allure : 0)],
@@ -271,7 +274,7 @@
           + `</table></div>`;
       }
       if (m.refGem) {
-        h += `<div class="win"><div class="title">On display</div><table class="kv"><tr><td>Reference gem value</td><td class="n">${n0(m.refGem.value * gemSell())}</td></tr>`
+        h += `<div class="win"><div class="title">On display</div><table class="kv"><tr><td>Rough value, ${REF.weight} g ${esc(REF.quality)}</td><td class="n">${n0(refVal(m))}</td></tr>`
           + `<tr><td>Shop Allure on display</td><td class="n">${m.refGem.allure}</td></tr>`
           + `<tr><td>Price rank among gems</td><td class="n">${m.valueRank} of ${D.minerals.filter((x) => x.role === "gem").length}</td></tr></table>`
           + `</div>`;
@@ -690,7 +693,7 @@
   }
   function fcOut() {
     const x = fcInputs(), f = st.fc, k = C.gem;
-    x.rough = F.oreValue(C, x.stone) * oreSell();
+    x.rough = F.roughValue(C, x.stone) * oreSell();
     const pick = cutRow(x, CUT[f.cut] || CUT[REF.cut]);
     const gain = pick.g.price - x.rough, cut = gain > 0;
     const warn = [];
@@ -809,7 +812,7 @@
     const rd = (v) => (v == null ? null : Math.round(v * m));
     return { SA, o, ln, min: rd(r.costMin), avg: rd(r.costAvg), max: rd(r.costMax), value: r.value };
   }
-  /* a piece's expected sale (LED-4): rough = oreValue, cut = gem price with the Faceting tab's cut, score and weight kept */
+  /* a piece's expected sale (LED-4): rough = pieceRough (REV-1, the one rough-value function), cut = gem price with the Faceting tab's cut, score and weight kept */
   function pieceExp(p) {
     const m = MIN[p.mineral], q = QUAL[p.quality] || QUAL.Common;
     if (!m || p.state === "broken") return { raw: 0, cut: 0 };
@@ -817,7 +820,7 @@
     const stone = { weight: w, price: m.price, purity: 1, damage: Math.min(1, num(p.dmg) / 100), trade: qe ? q.trade : 1, power: qe ? q.power : 1, quickened: 0 };
     const k = C.gem, ct = CUT[st.fc.cut] || CUT[REF.cut], keep = Math.min(1, num(st.fc.keep) / 100);
     const can = m.facetable && m.price > 0 && w >= k.MinFacetVoxelNum && w <= k.MaxFacetVoxelNum;
-    const raw = F.oreValue(C, stone) * oreSell(), cm = F.commissionMean(D.selling.customers, p.mineral, licAt(dayCount()));
+    const raw = F.pieceRough(C, m, { weight: w, quality: p.quality, damage: stone.damage }) * oreSell(), cm = F.commissionMean(D.selling.customers, p.mineral, licAt(dayCount()));
     return { raw, com: cm ? raw * cm * tv("RequestGainMoney") : 0,
       cut: can ? F.gem(C, Object.assign({}, stone, { weight: w * keep, addend: ct.addend, score: num(st.fc.score) })).price * gemSell() : 0 };
   }

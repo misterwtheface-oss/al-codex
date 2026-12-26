@@ -91,19 +91,29 @@
     return rows[rows.length - 1].rank;
   }
 
-  /* 01_ores.md "Ore value (intrinsic value)": CalculateIntrinsicOreValue (FUN_1457ddb40), what the rough stone sells for.
-     o = {weight (voxels of the major mineral), price, purity, damage, trade, corrupted, quickened} */
-  function oreValue(c, o) {
-    const k = c.ore, w = Math.max(0, o.weight);
-    if (!w) return 0;
-    const base = Math.pow(w, k.OreValueGrowthFactor) * o.price;
-    let imp = 1 - o.purity; if (Math.round(imp * 100) === 0) imp = 0;
+  /* REV-1 (P8): the one rough-value function; every rough value in the app (Ledger, mineral pages, Buying stones,
+     Faceting) is this. 01_ores.md "Ore value (intrinsic value)": CalculateIntrinsicOreValue (FUN_1457ddb40), what the rough
+     stone sells for. o = {weight (voxels of the major mineral), price, purity, damage, trade, corrupted, quickened}; an
+     expected piece over sampled sizes (stoneOf) passes w13 = E[weight^G] and dF = E[damage factor] instead of weight / damage. */
+  function roughValue(c, o) {
+    const k = c.ore, wG = o.w13 != null ? o.w13 : Math.pow(Math.max(0, o.weight || 0), k.OreValueGrowthFactor);
+    if (!wG) return 0;
+    const base = wG * o.price;
+    let imp = 1 - (o.purity != null ? o.purity : 1); if (Math.round(imp * 100) === 0) imp = 0;
     let d = o.damage || 0; if (Math.round(d * 100) === 0) d = 0;
     const purityF = base > 0 ? Math.pow(1 - imp, k.OreValuePurityExponent) : 0;
-    const damageF = Math.max(0.3, Math.pow(1 - d, k.OreValueDamageExponent) + 0.2 * Math.pow(Math.max(0, 1 - d * 3.3333), 2));
+    const damageF = o.dF != null ? o.dF : Math.max(0.3, Math.pow(1 - d, k.OreValueDamageExponent) + 0.2 * Math.pow(Math.max(0, 1 - d * 3.3333), 2));
     const corruptF = Math.max(0.3, Math.pow(1 - (o.corrupted || 0), k.OreValueCorruptedExponent));
     const quickF = 1 + (o.quickened || 0) * k.OreValueAnomalyVariantAddendFactor;
-    return base * purityF * damageF * o.trade * corruptF * quickF;
+    return base * purityF * damageF * (o.trade != null ? o.trade : 1) * corruptF * quickF;
+  }
+  /* one mineral piece as the player sees it (REV-1): quality by id (only minerals with quality tiers use it), weight in g,
+     damage 0-1, purity 0-1, quickened 0/1 -> roughValue. The Ledger's pieces and the mineral pages' reference piece. */
+  function pieceRough(c, m, p) {
+    if (!m || !(m.price > 0)) return 0;
+    const q = c.qualities.find((x) => x.id === p.quality) || c.qualities.find((x) => x.id === "Common") || { trade: 1 };
+    return roughValue(c, { weight: p.weight, price: m.price, purity: p.purity != null ? p.purity : 1, damage: p.damage || 0,
+      trade: m.qualityEnabled ? q.trade : 1, quickened: p.quickened || 0 });
   }
 
   /* 01_ores.md "Quality tiers": chance(tier) = weight / sum of positive weights (FUN_144bfc0a0); the expected trade
@@ -150,7 +160,6 @@
     const rk = (o.rock || {})[levelKey(k)] || null;
     const cnt = k && k.count > 1 && valid(k.count) ? k.count : 1, siz = k && valid(k.size) ? k.size : 1;
     const qc = Math.min(Math.max((o.quickeningChance || 0) + ((line && line.quickAdd) || 0), 0), 1);
-    const qf = 1 + qc * c.ore.OreValueAnomalyVariantAddendFactor;
     const gems = {};
     let value = 0;
     for (const g of o.minerals) {
@@ -161,13 +170,13 @@
       let pmin = null, pmax = null;
       if (g.placedPieces && rk) for (const [p, blo, bhi, e, sh] of g.cfg || []) {
         const pp = p + (cnt > 1 ? e * sh * (cnt - 1) : 0), a = scaledBound(blo, siz), b = scaledBound(bhi, siz), [aw, aw13] = rangeAvg(a, b, G);
-        pieces += pp; voxels += pp * aw; v += pp * aw13 * m.price * tr * rk.pdf * qf;
+        pieces += pp; voxels += pp * aw; v += pp * roughValue(c, { w13: aw13, dF: rk.pdf, price: m.price, trade: tr, quickened: qc });
         pmin = pmin == null ? a : Math.min(pmin, a); pmax = pmax == null ? b : Math.max(pmax, b);
       }
       const lays = Object.entries(g.layers || {}).filter(([lay]) => rk && rk[lay]);
       for (const [lay, share] of lays) {
         const L = rk[lay];
-        pieces += share * L.present; voxels += share * L.present * L.mean; v += share * L.vf * m.price * tr;
+        pieces += share * L.present; voxels += share * L.present * L.mean; v += share * roughValue(c, { w13: L.vf, dF: 1, price: m.price, trade: tr });
         lo = lo == null ? L.min : Math.min(lo, L.min); hi = hi == null ? L.max : Math.max(hi, L.max);
       }
       if (!pieces) continue;
@@ -323,7 +332,7 @@
     return { rows, span, total, avg: span ? total / span : 0, short: span ? Math.max(0, perDay - total / span) : 0 };
   }
 
-  const api = { breakEven, commissionMean, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  const api = { breakEven, commissionMean, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);
