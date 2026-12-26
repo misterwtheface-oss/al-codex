@@ -899,13 +899,21 @@
   /* LED-16: every ledger holds both on day 1 (paid 0) with the pieces the extract replays from those seeds (DQ-12,
      D.startStones); a stone the player deletes stays gone, an empty one (logged before the decode) gets its pieces */
   const startPieces = (i) => ((D.startStones && D.startStones.stones[i]) ? D.startStones.stones[i].pieces : [])
-    .map((p) => ({ id: uid(), mineral: p.mineral, weight: p.weight, quality: p.quality, dmg: 0, state: "stock" }));
+    .map((p) => ({ id: uid(), mineral: p.mineral, weight: p.weight, quality: p.quality, dmg: p.dmg || 0, state: "stock" }));
   function seedStart() {
     if (!st.led.seeded) {
       if (!st.led.stones.some((x) => x.start)) for (let i = 0; i < 2; i++) st.led.stones.push({ id: uid(), day: 1, start: true, startIdx: i, ore: "", line: "", seller: "", licence: 1, diff: gameDiff(), paid: 0, pieces: [] });
       st.led.seeded = 1;
     }
     st.led.stones.filter((x) => x.start).forEach((x, i) => { if (x.startIdx == null) x.startIdx = i; if (!x.pieces.length) x.pieces = startPieces(x.startIdx); });
+    // once: pieces seeded from the replay's target weights (no breakage) take the in-game readings; edited ones stay
+    if (!st.led.startObs) {
+      for (const s of st.led.stones.filter((x) => x.start)) for (const p of s.pieces) {
+        const t = !num(p.dmg) && startPieces(s.startIdx).find((y) => y.mineral === p.mineral && y.quality === p.quality);
+        if (t) { p.weight = t.weight; p.dmg = t.dmg; }
+      }
+      st.led.startObs = 1;
+    }
   }
   seedStart();
   persist();
@@ -954,7 +962,7 @@
     DC.net = byDay;
     for (const m of mv) if (m.dues && byDay[m.day]) byDay[m.day].dues = (byDay[m.day].dues || 0) + m.dues;
     let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Money now</td><td class="n ${cash < 0 ? "bad" : ""}">${n0(cash)}</td></tr>`
-      + `<tr><td>Starting money</td><td class="n">${n0(start)} <span class="small dim">${esc(gameDiff())}</span></td></tr><tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
+      + `<tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
       + `<tr><td>Net over ${days} day${days > 1 ? "s" : ""}</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total)}</td></tr>`
       + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
       + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? `<div class="small dim">dues ${n0(du.fee)} every ${du.period} days</div>` : ""}</td></tr>`
