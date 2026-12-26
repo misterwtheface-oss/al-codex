@@ -827,21 +827,6 @@
     const rd = (v) => (v == null ? null : Math.round(v * m));
     return { SA, o, ln, min: rd(r.costMin), avg: rd(r.costAvg), max: rd(r.costMax), value: r.value };
   }
-  // the pieces list starts from the line's expected contents (LED-2): average count and size, the likeliest quality
-  function prefill(b) {
-    const E = buyExpect(b);
-    if (!E) return [];
-    // likeliest tier; equally likely tiers -> the one nearest Ordinary (trade 1)
-    const q = E.SA.at.q, top = Math.max(...q), out = [];
-    const qid = C.qualities.filter((x, i) => q[i] > top - 1e-6).sort((a, b) => Math.abs(a.trade - 1) - Math.abs(b.trade - 1))[0].id;
-    const gems = E.o.minerals.filter((g) => g.layer === "gem" && E.SA.r.gems[g.id]).sort((a, b) => b.chance - a.chance || E.SA.r.gems[b.id].perPiece - E.SA.r.gems[a.id].perPiece);
-    for (const g of gems) {
-      const v = E.SA.r.gems[g.id];
-      for (let i = 0; i < Math.round(v.pieces); i++) out.push({ id: uid(), mineral: g.id, weight: Math.round(v.avgPiece), quality: qid, dmg: 0, state: "stock" });
-    }
-    if (!out.length && gems.length) { const v = E.SA.r.gems[gems[0].id]; out.push({ id: uid(), mineral: gems[0].id, weight: Math.round(v.avgPiece), quality: qid, dmg: 0, state: "stock" }); }
-    return out;
-  }
   /* a piece's expected sale (LED-4): rough = oreValue, cut = gem price with the Faceting tab's cut, score and weight kept */
   function pieceExp(p) {
     const m = MIN[p.mineral], q = QUAL[p.quality] || QUAL.Common;
@@ -1105,7 +1090,7 @@
         }
         const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), seller: f.seller, line: f.line, ore: f.ore, licence: +f.licence, diff: f.diff, paid: Math.round(num(f.paid)) };
         if (editId) { Object.assign(stoneOfLed(editId), rec); persist(); closeOv(); return; }
-        const s = Object.assign({ id: uid() }, rec, { pieces: prefill(rec) });
+        const s = Object.assign({ id: uid() }, rec, { pieces: [] }); // D-047: pieces are added as they come out
         st.led.stones.push(s); persist();
         stack[stack.length - 1] = stoneLayer(s.id); drawOv();
       });
@@ -1113,7 +1098,7 @@
     return layer;
   }
 
-  /* stone card (LED-2..4): the buy, its pieces (edit the prefilled list), the break-even */
+  /* stone card (LED-2..4): the buy, its pieces (added as they come out, D-047), the break-even */
   function stoneLayer(id) {
     const layer = { get title() { const s = stoneOfLed(id); return s ? esc(stoneName(s)) : "Stone"; } };
     const mOpts = (s, cur) => {
