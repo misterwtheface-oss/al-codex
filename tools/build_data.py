@@ -117,6 +117,19 @@ for c in codex['selling']['customers']:
     elif STRICT and c['id'] in guest_ids:
         sys.exit('customer %s has a sprite but no counter scene (run _al_extract/tools/build_counter.py)' % c['id'])
 
+# item sellers (BUY-15, LED-31): counter sprite from the guest scenes, each item's own icon
+for s_ in codex['itemSellers']:
+    rec = guest_scenes.get(s_['id'])
+    s_.pop('source', None)
+    s_['portrait'] = None
+    if rec:
+        key = os.path.basename(rec['file'])[:-4]
+        s_['portrait'] = sh.ver(sh.ship(rec['file'], 'guest', 'p_%x' % int(key[2:], 16), size=480, quality=82, box=scene_box(rec)))
+    elif STRICT:
+        sys.exit('item seller %s has no counter scene (run _al_extract/tools/build_counter.py)' % s_['id'])
+    for g in s_['goods']:
+        g['icon'] = sh.ver(sh.ship(g['icon'], 'item', os.path.basename(g['icon'])[:-4].lower(), size=64)) if g['icon'] else None
+
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',
           'firstLicence', 'firstChance', 'bestChance', 'notes', 'valueRank', 'shade', 'band', 'torchHex', 'torchVisible', 'codexRows', 'colourPairs')
@@ -143,6 +156,7 @@ data = {
     'minerals': minerals,
     'ores': ores,
     'sellers': codex['sellers'],
+    'itemSellers': codex['itemSellers'],
     'auctions': codex['auctions'],
     'effects': codex['effects'],
     'slots': codex['slots'],
@@ -168,9 +182,11 @@ for m in minerals:
 sh.check([f['icon'] for f in data['families'] if f['icon']] + [l['icon'] for l in data['licences'] if l['icon']]
          + [v for v in data['ui'].values() if v] + list(data['codexIcons'].values()) + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')]
          + [c['portrait'] for c in data['selling']['customers'] if c.get('portrait')]
+         + [s_['portrait'] for s_ in data['itemSellers'] if s_['portrait']] + [g['icon'] for s_ in data['itemSellers'] for g in s_['goods'] if g['icon']]
          + list(tal['frames'].values()) + [t['icon'] for t in tal['tree']])
 errors += ['talent %s has no icon' % t['id'] for t in tal['tree'] if not t['icon']]
-errors += ['seller %s has no portrait' % s_['name'] for s_ in data['sellers'] if not s_.get('portrait')]
+errors += ['seller %s has no portrait' % s_['name'] for s_ in data['sellers'] + data['itemSellers'] if not s_.get('portrait')]
+errors += ['item %s has no icon' % g['id'] for s_ in data['itemSellers'] for g in s_['goods'] if not g['icon']]
 if errors:
     print('\n'.join(errors))
     if STRICT: sys.exit(1)

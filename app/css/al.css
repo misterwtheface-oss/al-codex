@@ -93,6 +93,8 @@ select option { background: #111; color: var(--al-label); }
 .row .nm { color: var(--al-label); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .sub { font-size: 12.5px; color: var(--al-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .val { text-align: right; min-width: 74px; color: var(--al-val); }
+.row.st { cursor: default; }
+.row .ii { width: 30px; height: 30px; object-fit: contain; }
 .row.off { opacity: .42; }
 .gi { width: 28px; height: 28px; display: block; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; background: var(--c, #ccc); }
 /* magnitude bar: the game's progress bar (black track, faint frame, pale fill) */

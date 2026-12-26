@@ -205,6 +205,13 @@
     return v == null ? 1 : Math.max(v, 0);
   }
 
+  /* 03_shop.md "Buying from merchants": an item seller's unit price = FTrunc(DefaultPrice x factor x difficulty itemBuy),
+     at least 1 when the list price is above 0 (GetFinalPrice; no talent moves a purchase price, TAL-5) */
+  function itemPrice(c, g, diff) {
+    if (!(g.price > 0)) return 0;
+    return Math.max(1, Math.trunc(g.price * (g.factor == null ? 1 : g.factor) * buyMult(c, diff, false) + 1e-9));
+  }
+
   /* 02_jewelry.md "Gem weight, price and gem power": FT:GetGemSellPriceAndPower after cutting.
      o = {weight (kept), price, purity, damage, trade, power (quality), addend (cut), quickened, score} */
   function gem(c, o) {
@@ -351,7 +358,7 @@
     return { bonus, next: bonus < r.cap && k < t.length ? t[k] : null };
   }
 
-  const api = { breakEven, reserveBonus, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  const api = { breakEven, reserveBonus, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, itemPrice, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

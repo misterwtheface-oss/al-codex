@@ -472,8 +472,27 @@
         return `<li class="row" data-open="o:${esc(o.id)}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(o.name)}</div><div class="sub">${gems.join(", ")}</div>${x.special ? `<div class="sub dim">${aucTxt(x)}</div>` : ""}</div><div class="val small">${licBadge(x.min)}</div></li>`;
       }).join("")}</ul>`)).join(""));
     }
+    if (!hit) h += itemSellerFolds();
     if (!h && hit) return `<p>No seller at the licences you chose has a stone holding “${esc(st.buyQ.trim())}”.</p>`;
     return h ? `<p class="small"><a class="link" href="#" data-foldall="1">Open all</a> · <a class="link" href="#" data-foldall="0">Close all</a></p>${h}` : `<p>No seller at the licences you chose.</p>`;
+  }
+
+  /* item sellers (BUY-15): what each one stocks at the chosen licences and its price at the chosen difficulty,
+     folded by kind when a seller stocks more than one */
+  const ITEM_KINDS = [["tool", "Tools", "tool"], ["consumable", "Consumables", "consumable"], ["blueprint", "Blueprints", "blueprint"], ["book", "Skill books", "skill book"], ["indulgence", "Indulgences", "indulgence"]];
+  function itemSellerFolds() {
+    const iRow = (g) => `<li class="row st"><img class="ii" src="${esc(g.icon)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${esc(g.name)}</div><div class="sub">${licBadge(g.licence)}${g.points ? ` · ${g.points} skill point${g.points > 1 ? "s" : ""}` : ""}${g.stock > 1 ? ` · ${g.stock} a visit` : ""}</div></div><div class="val">${n0(F.itemPrice(D.calc, g, st.diff))}</div></li>`;
+    let h = "";
+    for (const s of D.itemSellers) {
+      const gs = s.goods.filter((g) => licOn(g.licence));
+      if (!gs.length) continue;
+      const kinds = ITEM_KINDS.filter(([k]) => gs.some((g) => g.kind === k));
+      const head = `${s.portrait ? `<img class="pt" src="${esc(s.portrait)}" alt="" loading="lazy">` : ""}<div class="selt"><div class="nm">${esc(s.name)}</div><div class="sub">${licBadge(gs[0].licence)}</div></div>`;
+      h += fold("s:" + s.id, "sel win", head, kinds.length > 1
+        ? kinds.map(([k, n]) => fold("l:item:" + s.id + ":" + k, "ln", `<span class="lnn">${n}</span>`, `<ul class="rows">${gs.filter((g) => g.kind === k).map(iRow).join("")}</ul>`)).join("")
+        : `<ul class="rows">${gs.map(iRow).join("")}</ul>`);
+    }
+    return h;
   }
 
   /* ---------------------------------------------------------------- Selling: commission customers (SEL-1..3, D-019) */
@@ -834,13 +853,18 @@
   const buyerName = (k) => (BUYERS.find((b) => b[0] === k) || [k, k])[1];
   // money entries that are not a stone or a piece sale: income (LED-11) and losses (LED-20); one form for both
   const INCOME = [["auction", "Auction"], ["event", "Scripted event"], ["other", "Other income"]];
-  const COSTS = [["repair", "Repair"], ["tool", "Tool"], ["item", "Item"], ["other", "Other loss"]];
+  const COSTS = [["tool", "Tool"], ["book", "Skill book"], ["consumable", "Consumable"], ["repair", "Repair"], ["item", "Item"], ["other", "Other loss"]];
+  // item purchases (LED-31): a cost kind -> the item kinds the item sellers stock under it (D.itemSellers, BUY-15)
+  const ITEM_SRC = { tool: ["tool", "blueprint"], book: ["book"], consumable: ["consumable", "indulgence"] };
+  const ITEM = {};
+  for (const s of D.itemSellers) for (const g of s.goods) ITEM[s.id + "|" + g.id] = { s, g };
+  const KIND = Object.fromEntries(ITEM_KINDS.map(([k, , one]) => [k, one]));
   const MONEY = { income: { list: INCOME, noun: "income", title: "Income" }, costs: { list: COSTS, noun: "loss", title: "Loss" } };
   const moneyName = (kind, k) => (MONEY[kind].list.find((x) => x[0] === k) || [k, k])[1];
   /* the three day actions (LED-21): each opens its entry types, a pick swaps in that form */
   const LOGS = {
     income: { title: "Log income", items: [["sale", "Sale"], ...INCOME.map(([k, n]) => ["income:" + k, n])] },
-    loss: { title: "Log a loss", items: [["buy", "Purchase"], ...COSTS.map(([k, n]) => ["costs:" + k, n])] },
+    loss: { title: "Log a loss/purchase", items: [["buy", "Stone purchase"], ...COSTS.filter(([k]) => k !== "item").map(([k, n]) => ["costs:" + k, n])] },
     other: { title: "Log something else", items: [["lic", "Licence upgrade"], ["res:dep", "Reserve fund deposit"], ["res:wd", "Reserve fund withdrawal"]] },
   };
   /* scripted gifts (LED-23, D.gifts from the extract): money picks fill the income form; stones log a free stone */
@@ -1007,10 +1031,10 @@
     for (const x of L.income.filter((y) => y.day === d))
       items.push(row(`data-ledmoney="income|${esc(x.id)}"`, esc(x.note || moneyName("income", x.source)), `<div class="sub">${esc(moneyName("income", x.source))}</div>`, num(x.amount) ? n0(num(x.amount)) : "", "ok"));
     for (const x of L.costs.filter((y) => y.day === d))
-      items.push(row(`data-ledmoney="costs|${esc(x.id)}"`, esc(x.note || moneyName("costs", x.source)), `<div class="sub">${esc(moneyName("costs", x.source))}</div>`, num(x.amount) ? "−" + n0(num(x.amount)) : "", "bad"));
+      items.push(row(`data-ledmoney="costs|${esc(x.id)}"`, esc(x.note || moneyName("costs", x.source)), `<div class="sub">${esc(moneyName("costs", x.source))}${ITEM[x.seller + "|" + x.item] ? ` · ${esc(ITEM[x.seller + "|" + x.item].s.name)}${x.qty > 1 ? ` · ×${x.qty}` : ""}` : ""}</div>`, num(x.amount) ? "−" + n0(num(x.amount)) : "", "bad"));
     for (const x of L.reserve.filter((y) => y.day === d))
       items.push(row(`data-ledres="${esc(x.id)}"`, RES[x.kind], `<div class="sub">fund after: ${n0(reserveAt(d))}</div>`, (x.kind === "dep" ? "−" : "+") + n0(num(x.amount)), "dim"));
-    const acts = [["income", "Log income"], ["loss", "Log a loss"], ["other", "Log something else"]];
+    const acts = [["income", "Log income"], ["loss", "Log a loss/purchase"], ["other", "Log something else"]];
     // LED-18: what the day must clear (its dues not counted) so the period's dues are covered
     const P = DC.day[d], r = DC.net[d], made = r ? r.net + (r.dues || 0) : 0;
     const afloat = P && P.afloat ? `<p class="small">To stay afloat: ${n0(P.afloat)} a day <span class="dim">(dues ${n0(P.fee)} on day ${P.bill})</span>${r ? (made < P.afloat ? ` · <span class="warn">short by ${n0(P.afloat - made)}</span>` : ` · <span class="ok">cleared</span>`) : ""}</p>` : "";
@@ -1140,7 +1164,8 @@
       if (f.line && LINE[f.line]) f.seller = LINE[f.line].s.id;
       if (!SELL[f.seller]) f.seller = D.sellers[0].id;
       const lines = SELL[f.seller].lines;
-      if (!lines.some((l) => l.id === f.line)) f.line = (lines.find((l) => licOn(l.licence)) || lines[0]).id;
+      // default: the highest supply line the form's licence opens (lines run from low to high licence)
+      if (!lines.some((l) => l.id === f.line)) f.line = (lines.filter((l) => (l.licence || 1) <= f.licence).pop() || lines[0]).id;
       const ores = LINE[f.line].l.ores.filter((x) => ORE[x.ore]);
       if (!ores.some((x) => x.ore === f.ore)) f.ore = ores[0].ore;
     };
@@ -1173,7 +1198,8 @@
         const k = e.target.dataset.bf;
         if (!k || k === "paid" || k === "day") return;
         f[k] = k === "licence" ? +e.target.value : e.target.value;
-        if (k === "seller") f.line = "";
+        if (k === "line") f.linePicked = true;
+        if (k === "seller" || (k === "licence" && !f.linePicked)) f.line = "";
         drawOv(true);
       });
       el.addEventListener("click", (e) => {
@@ -1361,22 +1387,52 @@
   /* income (LED-11: auction, event reward; amount 0 = a note on the day) or a loss (LED-20: repair, tool, item) */
   function moneyLayer(kind, iid, day, source) {
     const M = MONEY[kind], x0 = iid && st.led[kind].find((x) => x.id === iid);
-    const f = x0 ? Object.assign({}, x0) : { day: day || dayCount(), source: source || M.list[0][0], note: "", amount: "" };
-    const layer = { title: x0 ? M.title : "Log " + (kind === "costs" ? "a loss" : "income") };
+    const f = x0 ? Object.assign({}, x0) : { day: day || dayCount(), source: source || M.list[0][0], note: "", amount: "", qty: 1 };
+    // LED-31: a tool / skill book / consumable is bought from an item seller; the form picks the item and fills the price
+    const isItem = () => kind === "costs" && !!ITEM_SRC[f.source];
+    const noun = () => (isItem() ? "purchase" : M.noun);
+    const layer = { get title() { return x0 ? (isItem() ? "Purchase" : M.title) : "Log " + (kind === "costs" ? "a " + noun() : "income"); } };
+    const qty = () => Math.max(1, Math.round(num(f.qty)) || 1);
+    const unit = () => { const x = ITEM[f.seller + "|" + f.item]; return x ? F.itemPrice(D.calc, x.g, gameDiff()) : 0; };
+    const fill = () => { const x = ITEM[f.seller + "|" + f.item]; if (x) { f.note = x.g.name; f.amount = unit() * qty(); } };
+    // goods of the chosen kind open at the licence held on the entry's day; a saved item stays listed
+    const goods = () => {
+      const L = licAt(Math.max(1, Math.round(num(f.day)) || 1));
+      return D.itemSellers.map((s) => ({ s, gs: s.goods.filter((g) => ITEM_SRC[f.source].includes(g.kind) && (g.licence <= L || (s.id === f.seller && g.id === f.item))) })).filter((x) => x.gs.length);
+    };
+    const itemCtl = () => {
+      const all = goods();
+      if (!all.length) return `<p class="small dim">No item seller stocks one at the licence held that day.</p>`;
+      if (!all.some(({ s, gs }) => s.id === f.seller && gs.some((g) => g.id === f.item))) { f.seller = all[0].s.id; f.item = all[0].gs[0].id; fill(); }
+      const pick = f.seller + "|" + f.item;
+      return `<div class="ctl"><label>Item<select data-if="pick">${all.map(({ s, gs }) => `<optgroup label="${esc(s.name)}">${opt(gs.map((g) => [s.id + "|" + g.id, g.name]), pick)}</optgroup>`).join("")}</select></label></div>`
+        + `<p class="small dim">${esc(KIND[ITEM[pick].g.kind])}${ITEM[pick].g.points ? ` · ${ITEM[pick].g.points} skill point${ITEM[pick].g.points > 1 ? "s" : ""}` : ""} · ${n0(unit())} each</p>`;
+    };
     const gifts = () => (kind === "income" && f.source === "event" ? `<div class="ctl"><label>Which event<select data-if="gift">${opt([["", "Other event"]].concat(D.gifts.money.map((g) => [g.id, `${g.who}: ${n0(g.amount)}`])), f.gift || "")}</select></label></div>`
       + (GIFT[f.gift] ? `<p class="small dim">${esc(GIFT[f.gift].when)}${GIFT[f.gift].note ? `; ${esc(GIFT[f.gift].note)}` : ""}</p>` : "") : "");
+    const dayCtl = `<label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-if="day"></label>`;
     layer.render = () => `<div class="ctl"><label>${kind === "costs" ? "Kind" : "Source"}<select data-if="source">${opt(M.list, f.source)}</select></label></div>` + gifts()
-      + `<div class="ctl"><label>What it was<input type="text" maxlength="80" value="${esc(f.note)}" data-if="note" placeholder="Optional"></label></div>`
-      + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-if="day"></label><label>Amount, if any<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`
-      + `<div class="ctl"><button class="btn" data-iact2="save">${(x0 ? "Save the " : "Log the ") + M.noun}</button>${x0 ? `<button class="btn" data-iact2="del">${layer.arm ? "Tap again to delete" : "Delete the " + M.noun}</button>` : ""}</div>`;
+      + (isItem() ? itemCtl()
+        + `<div class="ctl"><label>How many<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.qty || 1)}" data-if="qty"></label>${dayCtl}</div>`
+        + `<div class="ctl"><label>Amount paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount" id="mf-amount"></label></div>`
+      : `<div class="ctl"><label>What it was<input type="text" maxlength="80" value="${esc(f.note)}" data-if="note" placeholder="Optional"></label></div>`
+        + `<div class="ctl">${dayCtl}<label>Amount, if any<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`)
+      + `<div class="ctl"><button class="btn" data-iact2="save">${(x0 ? "Save the " : "Log the ") + noun()}</button>${x0 ? `<button class="btn" data-iact2="del">${layer.arm ? "Tap again to delete" : "Delete the " + noun()}</button>` : ""}</div>`;
     layer.bind = (el) => {
-      el.addEventListener("input", (e) => { const k = e.target.dataset.if; if (k) f[k] = e.target.value; });
+      el.addEventListener("input", (e) => {
+        const k = e.target.dataset.if;
+        if (!k || k === "pick") return;
+        f[k] = e.target.value;
+        if (k === "qty" && isItem()) { fill(); const a = $("#mf-amount", el); if (a) a.value = f.amount; }
+      });
       el.addEventListener("change", (e) => {
         const k = e.target.dataset.if;
         if (!k) return;
+        if (k === "pick") { [f.seller, f.item] = e.target.value.split("|"); fill(); drawOv(true); return; }
         f[k] = e.target.value;
         if (k === "gift" && GIFT[f.gift]) { f.amount = GIFT[f.gift].amount; f.note = GIFT[f.gift].who; }
-        if (k === "gift" || k === "source") drawOv(true);
+        if (k === "source") { if (ITEM[f.seller + "|" + f.item]) f.note = ""; f.seller = f.item = ""; if (!isItem()) f.amount = ""; }
+        if (k === "gift" || k === "source" || (k === "day" && isItem())) drawOv(true);
       });
       el.addEventListener("click", (e) => {
         const b = e.target.closest("[data-iact2]");
@@ -1387,6 +1443,7 @@
         } else {
           const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), source: f.source, note: String(f.note || "").slice(0, 80), amount: Math.round(num(f.amount)) };
           if (kind === "income") rec.gift = f.source === "event" && GIFT[f.gift] ? f.gift : "";
+          if (kind === "costs") Object.assign(rec, isItem() && ITEM[f.seller + "|" + f.item] ? { seller: f.seller, item: f.item, qty: qty() } : { seller: "", item: "", qty: 0 });
           if (x0) Object.assign(x0, rec); else st.led[kind].push(Object.assign({ id: uid() }, rec));
         }
         persist(); closeOv();
