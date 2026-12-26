@@ -571,7 +571,9 @@
   }
   function custBody(c) {
     const on = c.lines.filter(lineOn), lines = on.length ? on : c.lines;
-    let h = on.length ? "" : `<p class="dim">No commissions from ${esc(c.name)} at the licences you chose; showing all.</p>`;
+    // REV-10: the licence (and story step) from which the customer can come to the counter at all
+    let h = `<p class="small">Visits from ${licBadge(c.from)}${c.story ? ` <span class="dim">· ${esc(c.story)}</span>` : ""}</p>`
+      + (on.length ? "" : `<p class="dim">No commissions from ${esc(c.name)} at the licences you chose; showing all.</p>`);
     const groups = new Map();
     for (const l of lines) {
       const k = l.type + "|" + l.tiers.map((t) => t.factor + ":" + t.p).join(",");
