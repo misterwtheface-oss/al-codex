@@ -252,11 +252,24 @@
   /* Ledger (LED-4..6, SPEC § 5.11): app-side bookkeeping on the player's own figures, no game rule of its own except the
      dues. Break-even of one stone: paid, returned so far, stock = [{raw, cut}] expected values of its unsold pieces.
      least[i] = what piece i must fetch when every other stock piece fetches its best expected value (floor 0). */
+  // D-046: a piece counts at its rough price (the ore buyer always takes it; cut sales are the rarer path)
   function breakEven(paid, returned, stock) {
-    const best = stock.map((p) => Math.max(p.raw || 0, p.cut || 0)), sum = best.reduce((s, v) => s + v, 0);
+    const best = stock.map((p) => p.raw || 0), sum = best.reduce((s, v) => s + v, 0);
     const need = paid - returned, least = best.map((b) => Math.max(0, need - (sum - b)));
     const verdict = need < 0 ? "profit" : need === 0 ? "covered" : stock.length && sum >= need ? "short" : "loss";
     return { returned, need, best, sum, least, verdict, amount: verdict === "profit" ? -need : verdict === "loss" ? need - sum : need };
+  }
+  /* D-046, 03_shop.md "Price factor odds" + "which minerals a commission accepts": the average markup of an ore
+     commission for one mineral at one licence = the line means (request_factor_odds.py, exact) of the open Ore lines,
+     weighted by the chance a random offer of each line accepts the mineral; null when no open line takes it */
+  function commissionMean(customers, mineral, licence) {
+    let w = 0, m = 0;
+    for (const c of customers) for (const l of c.lines) {
+      if (l.type !== "Ore" || licence < l.licences[0] || licence > l.licences[1]) continue;
+      const a = l.accepts.find((x) => x.id === mineral);
+      if (a && a.p > 0) { w += a.p; m += a.p * l.mean; }
+    }
+    return w > 0 ? m / w : null;
   }
   // DQ-11: a jewellery sale minus its metal, shared among its gems by each gem's own value (equal shares when none has one)
   function jewelShare(price, metalCost, values) {
@@ -310,7 +323,7 @@
     return { rows, span, total, avg: span ? total / span : 0, short: span ? Math.max(0, perDay - total / span) : 0 };
   }
 
-  const api = { breakEven, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  const api = { breakEven, commissionMean, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

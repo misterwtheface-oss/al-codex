@@ -175,7 +175,13 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
   near("LED-4 least the last piece must fetch", b.least[0], 44, 0);
   const two = F.breakEven(134, 0, [{ raw: 60, cut: 75 }, { raw: 50, cut: 0 }]);
   near("LED-4 least with another piece at its best", two.least[0], 84, 0);
-  near("LED-4 best-case loss", F.breakEven(134, 20, [{ raw: 30, cut: 40 }]).amount, 74, 0);
+  near("LED-4 best-case loss counts rough only (D-046)", F.breakEven(134, 20, [{ raw: 30, cut: 40 }]).amount, 84, 0);
+  const cust = [{ lines: [{ type: "Ore", licences: [1, 3], mean: 1.5, accepts: [{ id: "Rutile", p: 0.2 }] },
+    { type: "Ore", licences: [2, 9], mean: 1.8, accepts: [{ id: "Rutile", p: 0.6 }] },
+    { type: "Gem", licences: [1, 9], mean: 3, accepts: [{ id: "Rutile", p: 1 }] }] }];
+  near("D-046 commission mean at L1 (one ore line)", F.commissionMean(cust, "Rutile", 1), 1.5, 1e-9);
+  near("D-046 commission mean at L2 weighted by acceptance", F.commissionMean(cust, "Rutile", 2), (0.2 * 1.5 + 0.6 * 1.8) / 0.8, 1e-9);
+  near("D-046 no ore line takes it", F.commissionMean(cust, "Spinel", 2) === null ? 1 : 0, 1, 0);
   near("LED-4 profit", F.breakEven(134, 150, []).amount, 16, 0);
   const sh = F.jewelShare(500, 100, [300, 100]);
   near("LED-5 shares by gem value", sh[0], 300, 1e-9);

@@ -208,7 +208,7 @@
     const pts = F.pointsSpent(TREE, lit);
     $('#tabs [data-tab="talents"]').innerHTML = "Talents" + (pts ? ` <b class="tc">${pts}</b>` : "");
     main.innerHTML = (tab === "buy" ? viewBuy() : tab === "sell" ? viewSell() : tab === "jewellery" ? viewJewellery() : tab === "cut" ? viewCut() : tab === "talents" ? viewTalents() : tab === "ledger" ? viewLedger() : viewMinerals())
-      + `<footer class="foot">${talNote()}${tab === "ledger" ? "Expected values in the ledger: rough = the piece as logged, pure and unquickened; cut = the cut, score and weight kept set in Faceting. Starting stones: the same in every game; pieces as they come out in game.<br>" : ""}Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables.<br>Contents value = every gem chiselled out cleanly and sold uncut at average size, quality and starting damage; the uncut stone sells for less. Rock sizes and damage are averages over sampled stones of the game's own generator; corruption is not counted.</footer>`;
+      + `<footer class="foot">${talNote()}${tab === "ledger" ? "Expected values in the ledger: rough = the ore buyer's price for the piece as logged (pure, unquickened), used for break-even; commission ~ = rough × the average markup of the ore commissions open at the ledger's licence that take that mineral; a cut sale uses the cut, score and weight kept set in Faceting. Starting stones: the same in every game; pieces as they come out in game.<br>" : ""}Data from game build ${esc(D.gameBuild)} · numbers from the game's own code and tables.<br>Contents value = every gem chiselled out cleanly and sold uncut at average size, quality and starting damage; the uncut stone sells for less. Rock sizes and damage are averages over sampled stones of the game's own generator; corruption is not counted.</footer>`;
   }
 
   /* ---------------------------------------------------------------- Minerals (COD-1) */
@@ -850,12 +850,13 @@
     const stone = { weight: w, price: m.price, purity: 1, damage: Math.min(1, num(p.dmg) / 100), trade: qe ? q.trade : 1, power: qe ? q.power : 1, quickened: 0 };
     const k = C.gem, ct = CUT[st.fc.cut] || CUT[REF.cut], keep = Math.min(1, num(st.fc.keep) / 100);
     const can = m.facetable && m.price > 0 && w >= k.MinFacetVoxelNum && w <= k.MaxFacetVoxelNum;
-    return { raw: F.oreValue(C, stone) * oreSell(),
+    const raw = F.oreValue(C, stone) * oreSell(), cm = F.commissionMean(D.selling.customers, p.mineral, licAt(dayCount()));
+    return { raw, com: cm ? raw * cm * tv("RequestGainMoney") : 0,
       cut: can ? F.gem(C, Object.assign({}, stone, { weight: w * keep, addend: ct.addend, score: num(st.fc.score) })).price * gemSell() : 0 };
   }
   // jewellery credit back to each gem's stone (LED-5, DQ-11): sale minus metal, shared by each gem's own value
   function jewelShares(j) {
-    const gv = j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); const e = x ? pieceExp(Object.assign({}, x.p, { state: "stock" })) : { raw: 0, cut: 0 }; return e.cut || e.raw; });
+    const gv = j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); const e = x ? pieceExp(Object.assign({}, x.p, { state: "stock" })) : { raw: 0, cut: 0 }; return e.raw; });
     return F.jewelShare(num(j.price), num(j.metalCost), gv);
   }
   function credits() {
@@ -1000,7 +1001,7 @@
   function pickSaleLayer(day) {
     const stock = allPieces().filter((x) => x.p.state === "stock").sort((a, b) => b.s.day - a.s.day);
     return { title: `Log a sale · day ${day}`, render: () => (stock.length
-      ? `<p><button class="btn" data-pick="jewel">Sell gems as jewellery</button></p><ul class="rows">${stock.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, esc(pieceName(p)), `<div class="sub">${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(Math.max(e.raw, e.cut))}<div class="small dim">projected</div>`); }).join("")}</ul>`
+      ? `<p><button class="btn" data-pick="jewel">Sell gems as jewellery</button></p><ul class="rows">${stock.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, esc(pieceName(p)), `<div class="sub">${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(e.raw)}<div class="small dim">${e.com ? `commission ~${n0(e.com)}` : "rough"}</div>`); }).join("")}</ul>`
       : `<p class="dim">Nothing in stock.</p>`),
     bind: (el) => el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-pick]");
@@ -1121,7 +1122,7 @@
       const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
       return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
     };
-    const valTxt = (p) => { const e = pieceExp(p); return `Rough ${n0(e.raw)}${e.cut ? ` · cut ${n0(e.cut)}` : ""}`; };
+    const valTxt = (p) => { const e = pieceExp(p); return `Rough ${n0(e.raw)}${e.com ? ` · commission ~${n0(e.com)}` : ""}`; };
     // actual money first (LED-4); the projection of the unsold pieces is a guide to how hard the rest is to sell
     const beTxt = (s) => {
       const B = book(s), E = s.start ? null : buyExpect(s);
@@ -1129,7 +1130,7 @@
         + `<tr><td>Net so far</td><td class="n ${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</td></tr></table>`;
       if (B.stockP.length) {
         h += `<h3>Projection</h3><table class="kv"><tr><th>Unsold</th><th class="n">Projected</th>${B.need > 0 ? `<th class="n">Must fetch</th>` : ""}</tr>`
-          + B.stockP.map((p, i) => { const e = B.exp[i], cut = e.cut > e.raw; return `<tr><td>${esc(pieceName(p))}</td><td class="n">${e.cut || e.raw ? `${cut ? "cut" : "rough"} ${n0(B.best[i])}` : "–"}</td>${B.need > 0 ? `<td class="n ${B.least[i] > B.best[i] ? "bad" : ""}">${n0(B.least[i])}</td>` : ""}</tr>`; }).join("")
+          + B.stockP.map((p, i) => { const e = B.exp[i]; return `<tr><td>${esc(pieceName(p))}</td><td class="n">${e.raw ? `${n0(B.best[i])}${e.com ? `<div class="small dim">commission ~${n0(e.com)}</div>` : ""}` : "–"}</td>${B.need > 0 ? `<td class="n ${B.least[i] > B.best[i] ? "bad" : ""}">${n0(B.least[i])}</td>` : ""}</tr>`; }).join("")
           + `</table><p class="small">${verdictTxt(B)}${B.verdict === "profit" || B.verdict === "covered" ? ` · unsold projected ${n0(B.sum)} more` : ""}</p>`;
       } else if (E) h += `<p class="small dim">Projected contents value at purchase ${n0(E.value)}.</p>`;
       return h;
@@ -1208,9 +1209,9 @@
   /* sale of one piece (LED-3) */
   function sellLayer(sid, pid, day) {
     const s = stoneOfLed(sid), p = pieceOf(s, pid), e = pieceExp(Object.assign({}, p, { state: "stock" }));
-    const f = Object.assign({ day: day || dayCount(), buyer: "Commission", form: e.cut > e.raw ? "cut" : "raw", cut: st.fc.cut, price: "" }, p.sale || {});
+    const f = Object.assign({ day: day || dayCount(), buyer: "Commission", form: "raw", cut: st.fc.cut, price: "" }, p.sale || {});
     const layer = { title: esc(pieceName(p)) };
-    layer.render = () => `<p class="small">Expected: rough ${n0(e.raw)}${e.cut ? ` · cut ${n0(e.cut)}` : ""}</p>`
+    layer.render = () => `<p class="small">Expected: rough ${n0(e.raw)}${e.com ? ` · commission ~${n0(e.com)}` : ""}${f.form === "cut" && e.cut ? ` · cut ${n0(e.cut)}` : ""}</p>`
       + `<div class="ctl"><label>Sold<select data-sf="form">${opt([["raw", "Rough"], ["cut", "Cut"]], f.form)}</select></label>`
       + (f.form === "cut" ? `<label>Cut<select data-sf="cut">${opt(C.cuts.map((c) => [c.id, c.name]), f.cut)}</select></label>` : "") + `</div>`
       + `<div class="ctl"><label>Sold to<select data-sf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
