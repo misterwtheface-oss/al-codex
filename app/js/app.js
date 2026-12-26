@@ -1160,7 +1160,7 @@
     const valTxt = (p) => { const e = pieceExp(p); return `Rough ${n0(e.raw)}${e.com ? ` · commission ~${n0(e.com)}` : ""}`; };
     // actual money first (LED-4); the projection of the unsold pieces is a guide to how hard the rest is to sell
     const beTxt = (s) => {
-      const B = book(s), E = s.start || s.gift ? null : buyExpect(s), G = s.gift && GSTONE[s.gift];
+      const B = book(s), E = s.start || s.gift ? null : buyExpect(s);
       let h = `<table class="kv"><tr><td>Paid</td><td class="n">${n0(num(s.paid))}</td></tr><tr><td>Earned so far</td><td class="n">${n0(B.returned)}</td></tr>`
         + `<tr><td>Net so far</td><td class="n ${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</td></tr></table>`;
       if (B.stockP.length) {
@@ -1173,7 +1173,7 @@
     layer.render = () => {
       const s = stoneOfLed(id);
       if (!s) return `<p class="dim">This stone is no longer in the ledger.</p>`;
-      const E = buyExpect(s), cr = credits();
+      const E = buyExpect(s), cr = credits(), G = s.gift && GSTONE[s.gift];
       let h = G ? `<div class="win"><div class="title">Free stone</div><p class="small">${esc(G.when)}, day ${s.day}. ${esc(G.note)}.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
         : s.start ? `<div class="win"><div class="title">Starting stock</div><p class="small">Given free at the start of the game; every game holds the same pieces.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
         : `<div class="win"><div class="title">The purchase</div><table class="kv"><tr><td>Day</td><td class="n">${s.day}</td></tr><tr><td>From</td><td class="n">${esc(sellerTxt(s))}</td></tr>`
