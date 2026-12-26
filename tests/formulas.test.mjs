@@ -199,6 +199,13 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
   near("LED-19 starting money Standard", F.startMoney(AL.calc, "Standard"), 250, 0);
   near("LED-19 starting money Tight", F.startMoney(AL.calc, "Tight"), 200, 0);
   near("LED-19 unknown difficulty takes Standard", F.startMoney(AL.calc, "Nope"), 250, 0);
+  near("LED-24 reserve 500 gives no bonus", F.reserveBonus(AL.reserve, 500).bonus, 0, 0);
+  near("LED-24 reserve next step at 2000", F.reserveBonus(AL.reserve, 500).next, 2000, 0);
+  near("LED-24 reserve 2000 gives +5", F.reserveBonus(AL.reserve, 2000).bonus, 5, 0);
+  near("LED-24 reserve 1999 still +0", F.reserveBonus(AL.reserve, 1999).bonus, 0, 0);
+  near("LED-24 reserve 8000 gives +10", F.reserveBonus(AL.reserve, 8000).bonus, 10, 0);
+  near("LED-24 reserve cap +25", F.reserveBonus(AL.reserve, 600000).bonus, 25, 0);
+  near("LED-24 reserve start 500", AL.reserve.start, 500, 0);
   near("LED-6 average spans quiet days", F.dayNet([{ day: 1, sold: 100 }, { day: 4, sold: 100 }], 50).avg, 50, 0);
 }
 

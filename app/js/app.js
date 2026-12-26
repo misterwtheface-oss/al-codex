@@ -30,7 +30,7 @@
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
   if (!st.led || !Array.isArray(st.led.stones) || !Array.isArray(st.led.jewels)) st.led = { v: 1, stones: [], jewels: [] };
-  for (const k of ["income", "costs", "dues", "licences"]) if (!Array.isArray(st.led[k])) st.led[k] = [];
+  for (const k of ["income", "costs", "dues", "licences", "reserve"]) if (!Array.isArray(st.led[k])) st.led[k] = [];
   st.led.dues = []; // LED-13 dropped (D-042): dues are predicted from the licence upgrades (LED-15), never logged
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } };
 
@@ -829,7 +829,7 @@
   const pieceOf = (s, id) => s.pieces.find((x) => x.id === id);
   const allPieces = () => st.led.stones.flatMap((s) => s.pieces.map((p) => ({ s, p })));
   const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day),
-    ...["jewels", "income", "costs", "licences"].flatMap((k) => st.led[k].map((x) => x.day)));
+    ...["jewels", "income", "costs", "licences", "reserve"].flatMap((k) => st.led[k].map((x) => x.day)));
   const BUYERS = [["Commission", "Commission"], ...D.selling.customers.map((c) => [c.id, c.name]), ["Other", "Other buyer"]];
   const buyerName = (k) => (BUYERS.find((b) => b[0] === k) || [k, k])[1];
   // money entries that are not a stone or a piece sale: income (LED-11) and losses (LED-20); one form for both
@@ -841,8 +841,17 @@
   const LOGS = {
     income: { title: "Log income", items: [["sale", "Sale"], ...INCOME.map(([k, n]) => ["income:" + k, n])] },
     loss: { title: "Log a loss", items: [["buy", "Purchase"], ...COSTS.map(([k, n]) => ["costs:" + k, n])] },
-    other: { title: "Log something else", items: [["lic", "Licence upgrade"]] },
+    other: { title: "Log something else", items: [["lic", "Licence upgrade"], ["res:dep", "Reserve fund deposit"], ["res:wd", "Reserve fund withdrawal"]] },
   };
+  /* scripted gifts (LED-23, D.gifts from the extract): money picks fill the income form; stones log a free stone */
+  const GIFT = Object.fromEntries(D.gifts.money.map((g) => [g.id, g]));
+  const GSTONE = Object.fromEntries(D.gifts.stones.map((g) => [g.id, g]));
+  for (const g of D.gifts.stones) LOGS.income.items.push(["gift:" + g.id, `Free stone: ${g.name}`]);
+  /* reserve fund (LED-24): starts at D.reserve.start on any difficulty; deposits and withdrawals move money between
+     the wallet and the fund, so they change Money now but are neither earned nor spent */
+  const RES = { dep: "Reserve fund deposit", wd: "Reserve fund withdrawal" };
+  const resMove = (x) => (x.kind === "dep" ? 1 : -1) * num(x.amount); // + into the fund, - out to the wallet
+  const reserveAt = (day) => D.reserve.start + st.led.reserve.filter((x) => x.day <= day).reduce((a, x) => a + resMove(x), 0);
   const METALS = D.minerals.filter((m) => m.role === "metal").sort((a, b) => a.name.localeCompare(b.name));
   const opt = (list, cur) => list.map(([k, n]) => `<option value="${esc(k)}"${String(k) === String(cur) ? " selected" : ""}>${esc(n)}</option>`).join("");
   const LIC_OPTS = () => D.licences.map((l) => [l.level, l.name]);
@@ -895,7 +904,7 @@
     if (B.verdict === "short") return `<span class="warn">Needs ${n0(B.amount)} more</span>`;
     return `<span class="bad">${B.stockP.length ? "Best case loss" : "Loss"} ${n0(B.amount)}</span>`;
   }
-  const stoneName = (s) => (s.start ? START.name : ORE[s.ore] ? ORE[s.ore].name : "Unknown stone");
+  const stoneName = (s) => (s.start ? START.name : s.gift && GSTONE[s.gift] ? GSTONE[s.gift].name : ORE[s.ore] ? ORE[s.ore].name : "Unknown stone");
   const sellerTxt = (s) => (LINE[s.line] ? `${LINE[s.line].s.name} · ${LINE[s.line].l.name}` : "");
   const qualTxt = (p) => (MIN[p.mineral] && MIN[p.mineral].qualityEnabled && QUAL[p.quality] ? QUAL[p.quality].name : "");
   // quality leads the name ("Crude Rutile 17 g"); minerals without quality tiers show the mineral alone
@@ -931,7 +940,22 @@
       st.led.startObs = 1;
     }
   }
+  // LED-23: Oliver's day-2 money is fixed in the story, so it lands on day 2 by itself once the ledger reaches it
+  function seedGifts() {
+    const g = GIFT.oliver;
+    if (!g || st.led.giftSeeded || dayCount() < g.day) return;
+    if (!st.led.income.some((x) => x.gift === g.id)) st.led.income.push({ id: uid(), day: g.day, source: "event", gift: g.id, note: g.who, amount: g.amount });
+    st.led.giftSeeded = 1;
+  }
+  function logGiftStone(id, day) {
+    const g = GSTONE[id];
+    const s = { id: uid(), day, gift: id, ore: "", line: "", seller: "", licence: licAt(day), diff: gameDiff(), paid: 0,
+      pieces: g.pieces.map((p) => ({ id: uid(), mineral: p.mineral, weight: p.weight, quality: p.quality, dmg: p.dmg || 0, state: "stock" })) };
+    st.led.stones.push(s);
+    return s;
+  }
   seedStart();
+  seedGifts();
   persist();
   function dayMoves() {
     const L = st.led;
@@ -954,9 +978,9 @@
       items.push(row("", `Dues ${licBadge(b.licence)}`, `<div class="sub">association fee for days ${Math.max(1, d - D.calc.fees.periodDays)}–${d - 1}</div>`, "−" + n0(b.fee), "bad"));
     for (const s of L.stones.filter((y) => y.day === d)) {
       const B = book(s, cr);
-      items.push(row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${s.start ? "free at the start" : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>`
+      items.push(row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>`
         + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ tap to add its pieces</div>`),
-        `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">net so far</div>`));
+        `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">${s.pieces.length && !B.stockP.length ? (B.need > 0 ? "sold – net loss" : "sold – net profit") : "net so far"}</div>`));
     }
     for (const { s, p } of allPieces().filter((x) => x.p.state === "sold" && x.p.sale && x.p.sale.day === d))
       items.push(row(`data-ledsale="${esc(s.id)}|${esc(p.id)}"`, `Sold ${pieceTag(p)}`, `<div class="sub">${p.sale.form === "cut" ? "cut" : "rough"} · ${esc(p.sale.buyer === "Commission" ? "commission" : buyerName(p.sale.buyer))} · from ${esc(stoneName(s))}, day ${s.day}</div>`, n0(num(p.sale.price)), "ok"));
@@ -966,6 +990,8 @@
       items.push(row(`data-ledmoney="income|${esc(x.id)}"`, esc(x.note || moneyName("income", x.source)), `<div class="sub">${esc(moneyName("income", x.source))}</div>`, num(x.amount) ? n0(num(x.amount)) : "", "ok"));
     for (const x of L.costs.filter((y) => y.day === d))
       items.push(row(`data-ledmoney="costs|${esc(x.id)}"`, esc(x.note || moneyName("costs", x.source)), `<div class="sub">${esc(moneyName("costs", x.source))}</div>`, num(x.amount) ? "−" + n0(num(x.amount)) : "", "bad"));
+    for (const x of L.reserve.filter((y) => y.day === d))
+      items.push(row(`data-ledres="${esc(x.id)}"`, RES[x.kind], `<div class="sub">fund after: ${n0(reserveAt(d))}</div>`, (x.kind === "dep" ? "−" : "+") + n0(num(x.amount)), "dim"));
     const acts = [["income", "Log income"], ["loss", "Log a loss"], ["other", "Log something else"]];
     // LED-18: what the day must clear (its dues not counted) so the period's dues are covered
     const P = DC.day[d], r = DC.net[d], made = r ? r.net + (r.dues || 0) : 0;
@@ -977,10 +1003,12 @@
   function viewLedger() {
     const L = st.led, cr = credits(), days = dayCount(), mv = dayMoves(), N = F.dayNet(mv, 0), byDay = by(N.rows, "day");
     const earned = N.rows.reduce((a, r) => a + r.sold, 0), spent = N.rows.reduce((a, r) => a + r.paid, 0), du = F.dues(D.calc, licAt(days), gameDiff());
-    const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null, start = F.startMoney(D.calc, gameDiff()), cash = start + N.total;
+    const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null, start = F.startMoney(D.calc, gameDiff()), moved = (day) => reserveAt(day) - D.reserve.start, cash = start + N.total - moved(days);
+    const resNow = reserveAt(days), RB = F.reserveBonus(D.reserve, resNow);
     DC.net = byDay;
     for (const m of mv) if (m.dues && byDay[m.day]) byDay[m.day].dues = (byDay[m.day].dues || 0) + m.dues;
     let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Money now</td><td class="n ${cash < 0 ? "bad" : ""}">${n0(cash)}</td></tr>`
+      + `<tr><td>Reserve fund</td><td class="n">${n0(resNow)}<div class="small dim">Max Awareness +${RB.bonus}${RB.next ? ` · +${RB.bonus + D.reserve.step} at ${n0(RB.next)}` : ""}</div></td></tr>`
       + `<tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
       + `<tr><td>Net over ${days} day${days > 1 ? "s" : ""}</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total)}</td></tr>`
       + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
@@ -992,12 +1020,12 @@
     for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
     for (let d = days; d >= 1; d--) {
       const r = byDay[d], up = L.licences.find((x) => x.day === d);
-      const head = `<span class="lnn">Day ${d}</span>${up ? licBadge(up.licence) : ""}<span class="small ${r && r.net < 0 ? "bad" : "dim"}">${r && r.net ? signed(r.net) : ""}</span><span class="small dim dtot">money ${n0(start + tot[d])}</span>`;
+      const head = `<span class="lnn">Day ${d}</span>${up ? licBadge(up.licence) : ""}<span class="small ${r && r.net < 0 ? "bad" : "dim"}">${r && r.net ? signed(r.net) : ""}</span><span class="small dim dtot">money ${n0(start + tot[d] - moved(d))}</span>`;
       h += fold("d:" + d, "ln day", head, dayBody(d, cr, DC));
     }
     h += `<div class="win"><div class="title">This game</div><div class="ctl"><label>Difficulty<select data-leddiff>${opt(DIFF.order.map((k) => [k, k]), gameDiff())}</select></label></div>`
       + `<label class="lg"><input type="checkbox" data-ledfollow${st.followLed ? " checked" : ""}> Use the ledger's licence in every tab</label>`
-      + `<div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length || L.income.length || L.costs.length || L.licences.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button><button class="btn" data-led="clear">${ledArm ? "Tap again to clear" : "Clear the ledger"}</button></div><p class="small dim">Kept in this browser only.</p></div>`;
+      + `<div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length || L.income.length || L.costs.length || L.licences.length || L.reserve.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button><button class="btn" data-led="clear">${ledArm ? "Tap again to clear" : "Clear the ledger"}</button></div><p class="small dim">Kept in this browser only.</p></div>`;
     return h;
   }
 
@@ -1121,7 +1149,7 @@
   function stoneLayer(id) {
     const layer = { get title() { const s = stoneOfLed(id); return s ? esc(stoneName(s)) : "Stone"; } };
     const mOpts = (s, cur) => {
-      const inStone = new Set(s.start ? START.minerals : (ORE[s.ore] ? ORE[s.ore].minerals : []).map((g) => g.id));
+      const inStone = new Set(s.start ? START.minerals : s.gift && GSTONE[s.gift] ? GSTONE[s.gift].pieces.map((p) => p.mineral) : (ORE[s.ore] ? ORE[s.ore].minerals : []).map((g) => g.id));
       const a = D.minerals.filter((m) => inStone.has(m.id)), b = D.minerals.filter((m) => !inStone.has(m.id) && m.price > 0).sort((x, y) => x.name.localeCompare(y.name));
       const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
       return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
@@ -1129,7 +1157,7 @@
     const valTxt = (p) => { const e = pieceExp(p); return `Rough ${n0(e.raw)}${e.com ? ` · commission ~${n0(e.com)}` : ""}`; };
     // actual money first (LED-4); the projection of the unsold pieces is a guide to how hard the rest is to sell
     const beTxt = (s) => {
-      const B = book(s), E = s.start ? null : buyExpect(s);
+      const B = book(s), E = s.start || s.gift ? null : buyExpect(s), G = s.gift && GSTONE[s.gift];
       let h = `<table class="kv"><tr><td>Paid</td><td class="n">${n0(num(s.paid))}</td></tr><tr><td>Earned so far</td><td class="n">${n0(B.returned)}</td></tr>`
         + `<tr><td>Net so far</td><td class="n ${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</td></tr></table>`;
       if (B.stockP.length) {
@@ -1143,7 +1171,8 @@
       const s = stoneOfLed(id);
       if (!s) return `<p class="dim">This stone is no longer in the ledger.</p>`;
       const E = buyExpect(s), cr = credits();
-      let h = s.start ? `<div class="win"><div class="title">Starting stock</div><p class="small">Given free at the start of the game; every game holds the same pieces.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
+      let h = G ? `<div class="win"><div class="title">Free stone</div><p class="small">${esc(G.when)}, day ${s.day}. ${esc(G.note)}.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
+        : s.start ? `<div class="win"><div class="title">Starting stock</div><p class="small">Given free at the start of the game; every game holds the same pieces.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
         : `<div class="win"><div class="title">The purchase</div><table class="kv"><tr><td>Day</td><td class="n">${s.day}</td></tr><tr><td>From</td><td class="n">${esc(sellerTxt(s))}</td></tr>`
         + `<tr><td>Licence</td><td class="n">${esc(licShort(s.licence))} · ${esc(s.diff)}</td></tr>`
         + `<tr><td>Paid</td><td class="n">${n0(num(s.paid))}${E && E.avg != null ? `<div class="small dim">expected ${n0(E.avg)} (${n0(E.min)}–${n0(E.max)})</div>` : ""}</td></tr></table>`
@@ -1284,13 +1313,21 @@
     const M = MONEY[kind], x0 = iid && st.led[kind].find((x) => x.id === iid);
     const f = x0 ? Object.assign({}, x0) : { day: day || dayCount(), source: source || M.list[0][0], note: "", amount: "" };
     const layer = { title: x0 ? M.title : "Log " + (kind === "costs" ? "a loss" : "income") };
-    layer.render = () => `<div class="ctl"><label>${kind === "costs" ? "Kind" : "Source"}<select data-if="source">${opt(M.list, f.source)}</select></label></div>`
+    const gifts = () => (kind === "income" && f.source === "event" ? `<div class="ctl"><label>Which event<select data-if="gift">${opt([["", "Other event"]].concat(D.gifts.money.map((g) => [g.id, `${g.who}: ${n0(g.amount)}`])), f.gift || "")}</select></label></div>`
+      + (GIFT[f.gift] ? `<p class="small dim">${esc(GIFT[f.gift].when)}${GIFT[f.gift].note ? `; ${esc(GIFT[f.gift].note)}` : ""}</p>` : "") : "");
+    layer.render = () => `<div class="ctl"><label>${kind === "costs" ? "Kind" : "Source"}<select data-if="source">${opt(M.list, f.source)}</select></label></div>` + gifts()
       + `<div class="ctl"><label>What it was<input type="text" maxlength="80" value="${esc(f.note)}" data-if="note" placeholder="Optional"></label></div>`
       + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-if="day"></label><label>Amount, if any<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`
       + `<div class="ctl"><button class="btn" data-iact2="save">${(x0 ? "Save the " : "Log the ") + M.noun}</button>${x0 ? `<button class="btn" data-iact2="del">${layer.arm ? "Tap again to delete" : "Delete the " + M.noun}</button>` : ""}</div>`;
     layer.bind = (el) => {
       el.addEventListener("input", (e) => { const k = e.target.dataset.if; if (k) f[k] = e.target.value; });
-      el.addEventListener("change", (e) => { const k = e.target.dataset.if; if (k) f[k] = e.target.value; });
+      el.addEventListener("change", (e) => {
+        const k = e.target.dataset.if;
+        if (!k) return;
+        f[k] = e.target.value;
+        if (k === "gift" && GIFT[f.gift]) { f.amount = GIFT[f.gift].amount; f.note = GIFT[f.gift].who; }
+        if (k === "gift" || k === "source") drawOv(true);
+      });
       el.addEventListener("click", (e) => {
         const b = e.target.closest("[data-iact2]");
         if (!b) return;
@@ -1299,7 +1336,39 @@
           st.led[kind] = st.led[kind].filter((x) => x !== x0);
         } else {
           const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), source: f.source, note: String(f.note || "").slice(0, 80), amount: Math.round(num(f.amount)) };
+          if (kind === "income") rec.gift = f.source === "event" && GIFT[f.gift] ? f.gift : "";
           if (x0) Object.assign(x0, rec); else st.led[kind].push(Object.assign({ id: uid() }, rec));
+        }
+        persist(); closeOv();
+      });
+    };
+    return layer;
+  }
+  // a reserve fund transfer (LED-24): a deposit is capped by the money held that day, a withdrawal by the fund
+  function resLayer(id, day, kind) {
+    const list = st.led.reserve, x0 = id && list.find((x) => x.id === id);
+    const f = x0 ? Object.assign({}, x0) : { day: day || dayCount(), kind: kind || "dep", amount: "" };
+    const layer = { title: x0 ? RES[f.kind] : "Log a " + RES[f.kind].toLowerCase() };
+    const room = () => {
+      const d = Math.max(1, Math.round(num(f.day)) || 1), others = list.filter((x) => x !== x0 && x.day <= d).reduce((a, x) => a + resMove(x), 0);
+      const N = F.dayNet(dayMoves().filter((m) => m.day <= d), 0);
+      return Math.max(0, f.kind === "dep" ? F.startMoney(D.calc, gameDiff()) + N.total - others : D.reserve.start + others);
+    };
+    layer.render = () => `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-rf="day"></label><label>Amount<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-rf="amount"></label></div>`
+      + `<p class="small dim">${f.kind === "dep" ? "Money held" : "In the fund"} that day: ${n0(room())}</p>`
+      + `<div class="ctl"><button class="btn" data-ract="save">${x0 ? "Save" : "Log it"}</button>${x0 ? `<button class="btn" data-ract="del">${layer.arm ? "Tap again to delete" : "Delete"}</button>` : ""}</div>`;
+    layer.bind = (el) => {
+      el.addEventListener("input", (e) => { const k = e.target.dataset.rf; if (k) f[k] = e.target.value; });
+      el.addEventListener("change", (e) => { if (e.target.dataset.rf === "day") drawOv(true); });
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-ract]");
+        if (!b) return;
+        if (b.dataset.ract === "del") {
+          if (!layer.arm) { layer.arm = true; drawOv(true); return; }
+          list.splice(list.indexOf(x0), 1);
+        } else {
+          const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), kind: f.kind, amount: Math.min(Math.round(num(f.amount)), room()) };
+          if (x0) Object.assign(x0, rec); else list.push(Object.assign({ id: uid() }, rec));
         }
         persist(); closeOv();
       });
@@ -1313,7 +1382,8 @@
         const b = e.target.closest("[data-logpick]");
         if (!b) return;
         const [k, src] = b.dataset.logpick.split(":");
-        stack[stack.length - 1] = k === "sale" ? pickSaleLayer(day) : k === "buy" ? buyLayer({ day }) : k === "lic" ? licLayer(null, day) : moneyLayer(k, null, day, src);
+        if (k === "gift") { const s = logGiftStone(src, day); persist(); render(); stack[stack.length - 1] = stoneLayer(s.id); drawOv(); return; }
+        stack[stack.length - 1] = k === "sale" ? pickSaleLayer(day) : k === "buy" ? buyLayer({ day }) : k === "lic" ? licLayer(null, day) : k === "res" ? resLayer(null, day, src) : moneyLayer(k, null, day, src);
         drawOv();
       }) };
   }
@@ -1333,7 +1403,7 @@
     return { v: 1, stones, jewels: Array.isArray(x.jewels) ? x.jewels.filter((j) => j && j.id && Array.isArray(j.gems)) : [],
       income: Array.isArray(x.income) ? x.income.filter((i) => i && i.id) : [], costs: Array.isArray(x.costs) ? x.costs.filter((i) => i && i.id) : [],
       dues: Array.isArray(x.dues) ? x.dues.filter((i) => i && i.id) : [], licences: Array.isArray(x.licences) ? x.licences.filter((i) => i && i.id) : [],
-      days: +x.days || 1, diff: x.diff };
+      reserve: Array.isArray(x.reserve) ? x.reserve.filter((i) => i && i.id) : [], days: +x.days || 1, diff: x.diff, giftSeeded: x.giftSeeded };
   }
   function importLayer(data, err) {
     return { title: "Import a ledger", render: () => (err ? `<p class="bad">${esc(err)}</p>`
@@ -1347,7 +1417,7 @@
         const has = new Set(st.led.stones.map((s) => s.id)), hasJ = new Set(st.led.jewels.map((j) => j.id));
         st.led.stones.push(...data.stones.filter((s) => !has.has(s.id)));
         st.led.jewels.push(...data.jewels.filter((j) => !hasJ.has(j.id)));
-        for (const k of ["income", "costs", "dues", "licences"]) { const has2 = new Set(st.led[k].map((i) => i.id)); st.led[k].push(...data[k].filter((i) => !has2.has(i.id))); }
+        for (const k of ["income", "costs", "dues", "licences", "reserve"]) { const has2 = new Set(st.led[k].map((i) => i.id)); st.led[k].push(...data[k].filter((i) => !has2.has(i.id))); }
         st.led.days = Math.max(+st.led.days || 1, data.days);
       }
       persist(); closeAll();
@@ -1367,7 +1437,7 @@
     });
   });
   main.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-led],[data-ledstone],[data-ledjewel],[data-ledmoney],[data-ledsale],[data-ledlic]");
+    const b = e.target.closest("[data-led],[data-ledstone],[data-ledjewel],[data-ledmoney],[data-ledsale],[data-ledlic],[data-ledres]");
     if (!b) return;
     const k = b.dataset.led, day = +b.dataset.day || dayCount();
     if (k !== "clear") ledArm = false;
@@ -1376,9 +1446,10 @@
     else if (b.dataset.ledmoney) { const [kind, id] = b.dataset.ledmoney.split("|"); openOv(moneyLayer(kind, id)); }
     else if (b.dataset.ledsale) { const [sid, pid] = b.dataset.ledsale.split("|"); openOv(sellLayer(sid, pid)); }
     else if (b.dataset.ledlic) openOv(licLayer(b.dataset.ledlic));
+    else if (b.dataset.ledres) openOv(resLayer(b.dataset.ledres));
     else if (LOGS[k]) openOv(logLayer(k, day));
-    else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; persist(); render(); }
-    else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], costs: [], dues: [], licences: [], days: 1 }; seedStart(); persist(); render(); }
+    else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; seedGifts(); persist(); render(); }
+    else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], costs: [], dues: [], licences: [], reserve: [], days: 1 }; seedStart(); persist(); render(); }
     else if (k === "export") exportLedger();
     else if (k === "import") fileIn.click();
   });

@@ -341,7 +341,17 @@
     return { rows, span, total, avg: span ? total / span : 0, short: span ? Math.max(0, perDay - total / span) : 0 };
   }
 
-  const api = { breakEven, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  /* reserve fund (LED-24): BP_ReserveCabinet:EvaluateSavings, each threshold segment fills 0..1, the bonus is
+     floor(sum) x step Max Awareness, capped (RefreshSavingsBonus); also the next threshold that raises it */
+  function reserveBonus(r, balance) {
+    const t = r.thresholds;
+    let prog = 0;
+    for (let i = 0; i + 1 < t.length; i++) prog += Math.min(1, Math.max(0, (balance - t[i]) / (t[i + 1] - t[i])));
+    const bonus = Math.min(Math.floor(prog) * r.step, r.cap), k = Math.floor(prog) + 1;
+    return { bonus, next: bonus < r.cap && k < t.length ? t[k] : null };
+  }
+
+  const api = { breakEven, reserveBonus, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

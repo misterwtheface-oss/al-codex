@@ -148,6 +148,8 @@ data = {
     'slots': codex['slots'],
     'calc': codex['calc'],
     'startStones': codex['startStones'],
+    'gifts': codex['gifts'],
+    'reserve': codex['reserve'],
     'selling': codex['selling'],
     'talents': tal,
     'ev': codex['ev'],
