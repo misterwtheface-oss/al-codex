@@ -941,8 +941,9 @@
     }
   }
   // LED-23: Oliver's day-2 money is fixed in the story, so it lands on day 2 by itself once the ledger reaches it
-  // LED-28: the free stones land by themselves on the first day at their unlock licence (D.gifts.stones licence: Faceting
-  // Table at Silver, Jewellery Bench from the start); one deleted stays gone, an auto one follows a moved licence day
+  // LED-28: the free stones land by themselves `after` days past the first day at their licence (D.gifts.stones: Faceting
+  // Table on the Silver day, Cinnabar the day after Gold); one deleted stays gone, an auto one follows a moved licence
+  // day, and an untouched auto one whose licence is not reached (licence deleted, or seeded under an older rule) goes
   function seedGifts() {
     const L = st.led, g = GIFT.oliver;
     let changed = false;
@@ -952,9 +953,11 @@
     }
     L.giftStones = L.giftStones || {};
     for (const gs of D.gifts.stones) {
-      const day = gs.licence <= 1 ? 1 : L.licences.filter((x) => x.licence >= gs.licence).reduce((m, x) => Math.min(m, x.day), Infinity);
+      const day = (gs.licence <= 1 ? 1 : L.licences.filter((x) => x.licence >= gs.licence).reduce((m, x) => Math.min(m, x.day), Infinity)) + (gs.after || 0);
       const s = L.stones.find((x) => x.gift === gs.id);
-      if (s) {
+      if (s && s.auto && day > dayCount() && s.pieces.every((p) => p.state === "stock")) {
+        L.stones.splice(L.stones.indexOf(s), 1); delete L.giftStones[gs.id]; changed = true;
+      } else if (s) {
         if (s.auto && day <= dayCount() && s.day !== day) { s.day = day; changed = true; }
         if (!L.giftStones[gs.id]) { L.giftStones[gs.id] = 1; changed = true; }
       } else if (!L.giftStones[gs.id] && day <= dayCount()) {
