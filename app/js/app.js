@@ -941,11 +941,27 @@
     }
   }
   // LED-23: Oliver's day-2 money is fixed in the story, so it lands on day 2 by itself once the ledger reaches it
+  // LED-28: the free stones land by themselves on the first day at their unlock licence (D.gifts.stones licence: Faceting
+  // Table at Silver, Jewellery Bench from the start); one deleted stays gone, an auto one follows a moved licence day
   function seedGifts() {
-    const g = GIFT.oliver;
-    if (!g || st.led.giftSeeded || dayCount() < g.day) return;
-    if (!st.led.income.some((x) => x.gift === g.id)) st.led.income.push({ id: uid(), day: g.day, source: "event", gift: g.id, note: g.who, amount: g.amount });
-    st.led.giftSeeded = 1;
+    const L = st.led, g = GIFT.oliver;
+    let changed = false;
+    if (g && !L.giftSeeded && dayCount() >= g.day) {
+      if (!L.income.some((x) => x.gift === g.id)) L.income.push({ id: uid(), day: g.day, source: "event", gift: g.id, note: g.who, amount: g.amount });
+      L.giftSeeded = 1; changed = true;
+    }
+    L.giftStones = L.giftStones || {};
+    for (const gs of D.gifts.stones) {
+      const day = gs.licence <= 1 ? 1 : L.licences.filter((x) => x.licence >= gs.licence).reduce((m, x) => Math.min(m, x.day), Infinity);
+      const s = L.stones.find((x) => x.gift === gs.id);
+      if (s) {
+        if (s.auto && day <= dayCount() && s.day !== day) { s.day = day; changed = true; }
+        if (!L.giftStones[gs.id]) { L.giftStones[gs.id] = 1; changed = true; }
+      } else if (!L.giftStones[gs.id] && day <= dayCount()) {
+        logGiftStone(gs.id, day).auto = 1; L.giftStones[gs.id] = 1; changed = true;
+      }
+    }
+    return changed;
   }
   function logGiftStone(id, day) {
     const g = GSTONE[id];
@@ -968,6 +984,10 @@
   }
   const row = (attr, name, sub, val, cls) => `<li class="row" ${attr} style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${name}</div>${sub}</div><div class="val ${cls || ""}">${val}</div></li>`;
   const pieceFate = (p, cr) => (p.state === "sold" && p.sale ? `sold ${n0(num(p.sale.price))}, day ${p.sale.day}` : p.state === "jewel" ? `in jewellery, ${n0(cr[p.id] || 0)}` : p.state === "broken" ? "broken" : "in stock");
+  // one stone row (day list and inventory): source, each piece with its fate, the stone's net
+  const stoneRow = (s, cr, withDay) => { const B = book(s, cr); return row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${withDay ? `day ${s.day} · ` : ""}${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>`
+        + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ tap to add its pieces</div>`),
+        `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">${s.pieces.length && !B.stockP.length ? (B.need > 0 ? "sold – net loss" : "sold – net profit") : "net so far"}</div>`); };
   function dayBody(d, cr, DC) {
     const L = st.led, items = [];
     for (const x of L.licences.filter((y) => y.day === d)) {
@@ -976,12 +996,7 @@
     }
     for (const b of DC.bills.filter((y) => y.day === d))
       items.push(row("", `Dues ${licBadge(b.licence)}`, `<div class="sub">association fee for days ${Math.max(1, d - D.calc.fees.periodDays)}–${d - 1}</div>`, "−" + n0(b.fee), "bad"));
-    for (const s of L.stones.filter((y) => y.day === d)) {
-      const B = book(s, cr);
-      items.push(row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>`
-        + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ tap to add its pieces</div>`),
-        `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">${s.pieces.length && !B.stockP.length ? (B.need > 0 ? "sold – net loss" : "sold – net profit") : "net so far"}</div>`));
-    }
+    for (const s of L.stones.filter((y) => y.day === d)) items.push(stoneRow(s, cr));
     for (const { s, p } of allPieces().filter((x) => x.p.state === "sold" && x.p.sale && x.p.sale.day === d))
       items.push(row(`data-ledsale="${esc(s.id)}|${esc(p.id)}"`, `Sold ${pieceTag(p)}`, `<div class="sub">${p.sale.form === "cut" ? "cut" : "rough"} · ${esc(p.sale.buyer === "Commission" ? "commission" : buyerName(p.sale.buyer))} · from ${esc(stoneName(s))}, day ${s.day}</div>`, n0(num(p.sale.price)), "ok"));
     for (const j of L.jewels.filter((y) => y.day === d))
@@ -1001,6 +1016,7 @@
   }
   let ledArm = false;
   function viewLedger() {
+    if (seedGifts()) persist();
     const L = st.led, cr = credits(), days = dayCount(), mv = dayMoves(), N = F.dayNet(mv, 0), byDay = by(N.rows, "day");
     const earned = N.rows.reduce((a, r) => a + r.sold, 0), spent = N.rows.reduce((a, r) => a + r.paid, 0), du = F.dues(D.calc, licAt(days), gameDiff());
     const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null, start = F.startMoney(D.calc, gameDiff()), moved = (day) => reserveAt(day) - D.reserve.start, cash = start + N.total - moved(days);
@@ -1017,7 +1033,7 @@
       + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
       + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? `<div class="small dim">dues ${n0(du.fee)} every ${du.period} days</div>` : ""}</td></tr>`
       + (next ? `<tr><td>Next dues</td><td class="n">${n0(next.fee)} <span class="small dim">day ${next.day}</span></td></tr>` : "") + `</table></div>`;
-    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button></div>`;
+    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage inventory</button></div>`;
     let run = 0;
     const tot = {};
     for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
@@ -1030,6 +1046,32 @@
       + `<label class="lg"><input type="checkbox" data-ledfollow${st.followLed ? " checked" : ""}> Use the ledger's licence in every tab</label>`
       + `<div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length || L.income.length || L.costs.length || L.licences.length || L.reserve.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button><button class="btn" data-led="clear">${ledArm ? "Tap again to clear" : "Clear the ledger"}</button></div><p class="small dim">Kept in this browser only.</p></div>`;
     return h;
+  }
+
+  /* inventory (LED-29): every stone logged (bought, starting, free), newest first, with its pieces' fates and net;
+     filtered by status, source and mineral (kept in the browser); a stone opens its card */
+  const INV_STATUS = [["open", "Still in stock"], ["done", "Sold out"], ["all", "Every stone"]];
+  const INV_SOURCE = [["all", "Bought and free"], ["bought", "Bought"], ["free", "Free"]];
+  function invLayer() {
+    const f = (st.inv = Object.assign({ status: "open", source: "all", mineral: "" }, st.inv));
+    return { title: "Inventory", render: () => {
+      const cr = credits(), L = st.led;
+      const mins = [...new Set(allPieces().map((x) => x.p.mineral))].filter((m) => MIN[m]).sort((a, b) => mname(a).localeCompare(mname(b)));
+      if (f.mineral && !mins.includes(f.mineral)) f.mineral = "";
+      const list = L.stones.filter((s) => {
+        const open = !s.pieces.length || s.pieces.some((p) => p.state === "stock");
+        return (f.status === "all" || (f.status === "open") === open)
+          && (f.source === "all" || (f.source === "free") === !!(s.start || s.gift))
+          && (!f.mineral || s.pieces.some((p) => p.mineral === f.mineral));
+      }).sort((a, b) => b.day - a.day);
+      return `<div class="ctl"><label>Show<select data-inv="status">${opt(INV_STATUS, f.status)}</select></label><label>Source<select data-inv="source">${opt(INV_SOURCE, f.source)}</select></label>`
+        + `<label>Mineral<select data-inv="mineral">${opt([["", "Any mineral"]].concat(mins.map((m) => [m, mname(m)])), f.mineral)}</select></label></div>`
+        + (list.length ? `<ul class="rows">${list.map((s) => stoneRow(s, cr, true)).join("")}</ul>` : `<p class="dim">No stone matches.</p>`);
+    },
+    bind: (el) => {
+      el.addEventListener("change", (e) => { const k = e.target.dataset.inv; if (k) { f[k] = e.target.value; persist(); drawOv(true); } });
+      el.addEventListener("click", (e) => { const b = e.target.closest("[data-ledstone]"); if (b) openOv(stoneLayer(b.dataset.ledstone)); });
+    } };
   }
 
   /* pick the piece a sale is for (LED-3): every piece in stock, newest stone first; or gems sold as one jewellery piece */
@@ -1382,7 +1424,7 @@
   }
   function logLayer(key, day) {
     const G = LOGS[key];
-    return { title: `${G.title} · day ${day}`, render: () => `<ul class="rows">${G.items.map(([k, n]) => row(`data-logpick="${esc(k)}"`, esc(n), "", "")).join("")}</ul>`,
+    return { title: `${G.title} · day ${day}`, render: () => `<ul class="rows">${G.items.filter(([k]) => !/^gift:/.test(k) || !st.led.stones.some((s) => s.gift === k.slice(5))).map(([k, n]) => row(`data-logpick="${esc(k)}"`, esc(n), "", "")).join("")}</ul>`,
       bind: (el) => el.addEventListener("click", (e) => {
         const b = e.target.closest("[data-logpick]");
         if (!b) return;
@@ -1408,7 +1450,7 @@
     return { v: 1, stones, jewels: Array.isArray(x.jewels) ? x.jewels.filter((j) => j && j.id && Array.isArray(j.gems)) : [],
       income: Array.isArray(x.income) ? x.income.filter((i) => i && i.id) : [], costs: Array.isArray(x.costs) ? x.costs.filter((i) => i && i.id) : [],
       dues: Array.isArray(x.dues) ? x.dues.filter((i) => i && i.id) : [], licences: Array.isArray(x.licences) ? x.licences.filter((i) => i && i.id) : [],
-      reserve: Array.isArray(x.reserve) ? x.reserve.filter((i) => i && i.id) : [], days: +x.days || 1, diff: x.diff, giftSeeded: x.giftSeeded };
+      reserve: Array.isArray(x.reserve) ? x.reserve.filter((i) => i && i.id) : [], days: +x.days || 1, diff: x.diff, giftSeeded: x.giftSeeded, giftStones: x.giftStones };
   }
   function importLayer(data, err) {
     return { title: "Import a ledger", render: () => (err ? `<p class="bad">${esc(err)}</p>`
@@ -1453,8 +1495,9 @@
     else if (b.dataset.ledlic) openOv(licLayer(b.dataset.ledlic));
     else if (b.dataset.ledres) openOv(resLayer(b.dataset.ledres));
     else if (LOGS[k]) openOv(logLayer(k, day));
-    else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; seedGifts(); persist(); render(); }
+    else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; persist(); render(); }
     else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], costs: [], dues: [], licences: [], reserve: [], days: 1 }; seedStart(); persist(); render(); }
+    else if (k === "inv") openOv(invLayer());
     else if (k === "export") exportLedger();
     else if (k === "import") fileIn.click();
   });
