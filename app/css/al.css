@@ -147,6 +147,8 @@ details.ex p { margin: 6px 0; }
 .hero .fam { font-size: 13px; color: var(--al-head); }
 .lic-list label { display: grid; grid-template-columns: 22px 24px 1fr; gap: 8px; align-items: center; padding: 8px 2px; cursor: pointer; }
 .lic-list img { width: 24px; height: 24px; }
+.banner { margin: -4px 0 10px; height: 168px; overflow: hidden; border-radius: 4px; background: radial-gradient(ellipse at 50% 100%, #2a2119, #0e0b09 75%); display: flex; justify-content: center; }
+.banner img { height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: center bottom; }
 footer.foot { text-align: center; font-size: 12px; color: var(--al-dim); padding: 10px 0 0; }
 
 @media (min-width: 900px) {
