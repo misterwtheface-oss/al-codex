@@ -20,6 +20,7 @@
   let st = { order: "codex", kind: "gem", top: 9, basis: "top", diff: "Standard", buyQ: "", sellMode: "customers", sellOre: "", fold: {}, jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* fresh */ }
   if (!st.fold || typeof st.fold !== "object") st.fold = {};
+  st.cf = Object.assign({ ask: "", rank: 0, weight: 0 }, st.cf);
   // checkboxes -> one licence (D-030); only a saved profile can still hold them (the default once did, which reset the licence on every load)
   if (Array.isArray(st.lic)) { const i = st.lic.lastIndexOf(true); st.top = i >= 0 ? i + 1 : 1; } delete st.lic;
   st.top = Math.min(Math.max(+st.top || D.licences.length, 1), D.licences.length);
@@ -585,7 +586,34 @@
     const c = CUST[id];
     if (!c) return null;
     // REV-11: the card opens with the customer's counter render as a banner; no render (Pigment Master, D-048), no banner
-    return { title: esc(c.name), render: () => (c.portrait ? `<div class="banner"><img src="${esc(c.portrait)}" alt=""></div>` : "") + custBody(c) };
+    return { title: esc(c.name), render: () => (c.portrait ? `<div class="banner"><img src="${esc(c.portrait)}" alt=""></div>` : "") + finder(c) + custBody(c),
+      bind: (b) => b.addEventListener("change", (e) => { const k = e.target.dataset.cf; if (!k) return; st.cf[k] = e.target.value; persist(); drawOv(true); }) };
+  }
+  /* commission finder (REV-12): what a commission asks for (a named mineral, a family or a colour pair, with a minimum gem
+     grade and weight) -> the stones open at your licence that can hold a fitting gem that large: the mineral's piece range in
+     that stone at the line's licence scale (atStone, formulas.js stoneOf) must reach the weight. Choices come from this
+     customer's own commissions. */
+  function finder(c) {
+    const f = st.cf, L = c.lines, named = [...new Set(L.flatMap((l) => l.exact))].filter((id) => MIN[id]).sort((a, b) => mname(a).localeCompare(mname(b)));
+    const fams = [...new Set(L.flatMap((l) => l.families))].filter((id) => FAM[id]), cols = new Set(L.flatMap((l) => l.colors));
+    const pairs = [...new Set(D.minerals.flatMap((m) => m.colourPairs || []))].filter((p) => p.split(" + ").every((x) => cols.has(x))).sort();
+    const opts = [["", "Any mineral"]].concat(named.map((id) => ["m:" + id, mname(id)]), fams.map((id) => ["f:" + id, FAM[id].name + " (family)"]), pairs.map((p) => ["c:" + p, p]));
+    if (!opts.some(([k]) => k === f.ask)) f.ask = "";
+    const fits = (m) => m.role === "gem" && (!f.ask || (f.ask[0] === "m" ? m.id === f.ask.slice(2) : f.ask[0] === "f" ? m.family === f.ask.slice(2) : (m.colourPairs || []).includes(f.ask.slice(2))))
+      && (m.gemRank || 0) >= (+f.rank || 0);
+    const w = Math.max(0, +f.weight || 0), out = [];
+    for (const o of D.ores) {
+      const ln = o.soldBy.find((x) => licOn(x.licence));
+      if (!ln) continue;
+      const SA = atStone(o, ln), ms = o.minerals.filter((g) => g.layer === "gem" && MIN[g.id] && fits(MIN[g.id])).map((g) => SA.x(g)).filter((g) => (g.maxPiece || g.avgPiece || 0) >= w);
+      if (ms.length) out.push({ o, ln, ms });
+    }
+    out.sort((a, b) => Math.max(...b.ms.map((g) => g.chance)) - Math.max(...a.ms.map((g) => g.chance)));
+    const list = !out.length ? `<p class="dim">No stone open at your licence can hold that.</p>`
+      : `<table class="kv"><tr><th>Stone</th><th>Fitting gems</th></tr>${out.slice(0, 30).map((r) => `<tr><td>${olink(r.o.id)}<div class="small dim">${esc(sellersOf(r.o).join(", "))}</div></td><td>${r.ms.map((g) => `${gemTag(g.id)} <span class="dim small">${pct(g.chance)} · up to ${n0(g.maxPiece || g.avgPiece)} g</span>`).join("<br>")}</td></tr>`).join("")}</table>`
+        + (out.length > 30 ? `<p class="small dim">${out.length - 30} more; narrow the search.</p>` : "");
+    return fold("cf:" + c.id, "ln", `<span class="lnn">Find stones for a commission</span>`, `<div class="ctl"><label>Asks for<select data-cf="ask">${opts.map(([k, n]) => `<option value="${esc(k)}"${k === f.ask ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>`
+      + `<div class="ctl"><label>Min. gem grade<input type="number" inputmode="numeric" min="0" max="9" step="1" value="${esc(f.rank)}" data-cf="rank"></label><label>Min. weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(f.weight)}" data-cf="weight"></label></div>` + list);
   }
   function custBody(c) {
     const on = c.lines.filter(lineOn), lines = on.length ? on : c.lines;
