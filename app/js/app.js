@@ -117,6 +117,15 @@
   const swatch = (m) => (m && m.torchVisible ? `<i class="sw" style="background:${m.torchHex};color:${m.torchHex}"></i>` : "");
   const torchTxt = (id) => { const m = MIN[id]; return !m || m.shade == null ? "–" : m.torchVisible ? `${swatch(m)}${esc(m.shade)}` : `<span class="dim">no glow</span>`; };
   const bar = (v, max) => `<div class="bar"><i style="width:${max > 0 ? Math.max(2, (100 * v) / max).toFixed(1) : 0}%"></i></div>`;
+  /* rating bands (REV-7): where a hardness / toughness sits on the 1-9 scale. Gems and minerals sold as ore pieces:
+     harder is better, 1-2 the worst range (no safe setting below 1), 8 and 9 alike (no host rock rates above 6, so 8 is
+     enough to outrank any). Waste rock, decoys and metals are ground away: plain scale, low = good. */
+  const gemLike = (m) => m.role === "gem" || m.role === "valuable";
+  function band(m, v) {
+    const g = gemLike(m), q = g ? (v <= 2 ? 0 : (Math.min(v, 8) - 2) / 6) : 1 - (v - 1) / 8;
+    const pos = g ? ((Math.min(v, 8) - 1) / 7) * 100 : ((v - 1) / 8) * 100;
+    return `<span class="rb ${q < 0.25 ? "bad" : q < 0.6 ? "warn" : "ok"}"><b>${v}</b><i class="rbar${g ? "" : " inv"}"><i style="left:${pos.toFixed(1)}%"></i></i></span>`;
+  }
   const licSummary = () => (LIC[st.top] ? LIC[st.top].name : "Licence") + (st.diff !== DIFF.default ? " · " + st.diff : "");
 
   /* ---------------------------------------------------------------- overlay stack with layer-aware Back (UI-1) */
@@ -232,10 +241,10 @@
     const row = (m) => {
       const v = field ? field[1](m) : null;
       const valTxt = !field ? `<span class="dim small">${ROLE[m.role]}</span>`
-        : field[0] === "Value" ? (v ? n0(v) : `<span class="dim small">${ROLE[m.role]}</span>`) : trim(v, 2);
+        : field[0] === "Value" ? (v ? n0(v) : `<span class="dim small">${ROLE[m.role]}</span>`) : st.order === "hardness" || st.order === "toughness" ? band(m, v) : trim(v, 2);
       const sub = [st.order === "codex" ? ROLE[m.role] : FAM[m.family].name, m.effects ? m.effects.map((e) => e.name).join(", ") : ""].filter(Boolean).join(" · ");
       return `<li class="row${licOn(m.firstLicence) ? "" : " off"}" data-open="m:${esc(m.id)}">${gi(m)}<div style="min-width:0"><div class="nm">${esc(m.name)}</div><div class="sub">${esc(sub)}</div></div>`
-        + `<div class="val">${valTxt}${field && v ? bar(v, max) : ""}<div class="small">${licBadge(m.firstLicence)}</div></div></li>`;
+        + `<div class="val">${valTxt}${field && v && st.order !== "hardness" && st.order !== "toughness" ? bar(v, max) : ""}<div class="small">${licBadge(m.firstLicence)}</div></div></li>`;
     };
     let body = "";
     if (st.order === "codex") {
@@ -261,7 +270,7 @@
       let h = `<div class="hero">${gi(m)}<div><div class="fam">${esc(f.name)} · ${ROLE[m.role]}</div>${m.description ? `<p class="lead">${esc(m.description)}</p>` : ""}</div></div>`;
       if (m.notes && m.notes.length) h += `<div class="win"><div class="title">Where it fits</div><ul class="notes">${m.notes.map((n) => `<li class="${n.kind}">${esc(n.text)}</li>`).join("")}</ul></div>`;
       h += `<div class="win"><div class="title">Basics</div><table class="kv">`
-        + `<tr><td>Hardness</td><td class="n">${m.hardness}</td></tr><tr><td>Toughness</td><td class="n">${m.toughness}</td></tr>`
+        + `<tr><td>Hardness</td><td class="n">${band(m, m.hardness)}</td></tr><tr><td>Toughness</td><td class="n">${band(m, m.toughness)}</td></tr>`
         + (m.role === "gem" ? `<tr><td>Gem rank</td><td class="n">${m.gemRank}</td></tr>` : "")
         + `<tr><td>Price factor</td><td class="n">${m.price}</td></tr>`
         + `<tr><td>Torch shows</td><td class="n">${torchTxt(m.id)}</td></tr>`
@@ -287,23 +296,22 @@
     };
     return { title: esc(m.name), render };
   }
+  /* Safe extraction (REV-4, changes COD-3): a tool 2 levels below the gem on either rating does no damage (02 "Workbench
+     tools", LevelFactor); every chisel dials its hardness and toughness from 1 (GetCurrentLevelAdjustableArray, Hand Drill
+     off-mode = 1), so one highest safe hardness and one highest safe toughness say it all */
   function safeBlock(m) {
     const s = m.safe, x = m.extraction;
-    const hOK = s.hardnessMax >= 1, tOK = s.toughnessMax >= 1;
-    const parts = [hOK ? `<b>hardness ≤ ${s.hardnessMax}</b>` : "", tOK ? `<b>toughness ≤ ${s.toughnessMax}</b>` : ""].filter(Boolean);
-    const lead = parts.length
-      ? `Any setting with ${parts.join(" or ")} leaves it untouched: a tool 2 levels below the gem on either rating does no damage.`
-      : `No tool setting leaves it untouched (hardness ${m.hardness}, toughness ${m.toughness}): free it from a rock it outranks and chisel with care.`;
-    const seen = new Set();
-    const tools = s.byTool.filter((t) => { const k = t.toolName + t.safe + t.hardness + t.toughness; if (seen.has(k)) return false; seen.add(k); return true; });
-    let h = `<div class="win"><div class="title">Safe extraction</div><p>${lead}</p><table class="kv"><tr><th>Tool</th><th class="n">Safe settings</th></tr>`
-      + tools.map((t) => `<tr><td>${esc(t.toolName)}${t.mode.includes("mode") ? ` <span class="dim small">${esc(t.mode)}</span>` : ""}</td><td class="n">${t.safe === "all" ? `<span class="ok">Any</span>` : t.safe === "none" ? `<span class="bad">None</span>` : `<span class="warn">Up to H${t.hardness} T${t.toughness}</span>`}</td></tr>`).join("")
-      + `</table>`;
+    const cell = (v) => (v >= 1 ? `<b class="ok">${v}</b>` : `<span class="bad">none</span>`);
+    let h = `<div class="win"><div class="title">Safe extraction</div><table class="kv">`
+      + `<tr><td>Highest safe tool hardness</td><td class="n">${cell(s.hardnessMax)}</td></tr>`
+      + `<tr><td>Highest safe tool toughness</td><td class="n">${cell(s.toughnessMax)}</td></tr></table>`;
     if (x) {
-      h += `<h3>Best waste rock</h3><p class="small dim">${x.clean} rocks let it come out clean, ${x.reduced} with some breakage, ${x.cannot} cannot free it.</p>`;
-      if (x.best.length) h += `<table class="kv"><tr><th>Rock</th><th>Best setting</th><th class="n">Rock cut</th></tr>${x.best.map((b) => `<tr><td>${mlink(b.rock)}</td><td>${esc(b.tool)} H${b.hardness} T${b.toughness}</td><td class="n">${pct(b.wasteCut)}</td></tr>`).join("")}</table>`;
+      // the rocks it can be freed from stay one tap away, so the section itself is two lines (REV-4)
+      let w = `<p class="small dim">${x.clean} rocks let it come out clean, ${x.reduced} with some breakage, ${x.cannot} cannot free it.</p>`;
+      if (x.best.length) w += `<table class="kv"><tr><th>Best rock</th><th class="n">Rock cut</th></tr>${x.best.map((b) => `<tr><td>${mlink(b.rock)}</td><td class="n">${pct(b.wasteCut)}</td></tr>`).join("")}</table>`;
       const avoid = x.avoid.filter((a) => a.verdict !== "immune");
-      if (avoid.length) h += `<h3>Rocks to avoid</h3><table class="kv">${avoid.map((a) => `<tr><td>${mlink(a.rock)}</td><td class="n ${a.verdict === "uncuttable" ? "bad" : "warn"}">${a.verdict === "uncuttable" ? "Cannot free" : "Some breakage"}</td></tr>`).join("")}</table>`;
+      if (avoid.length) w += `<table class="kv"><tr><th>Rocks to avoid</th><th></th></tr>${avoid.map((a) => `<tr><td>${mlink(a.rock)}</td><td class="n ${a.verdict === "uncuttable" ? "bad" : "warn"}">${a.verdict === "uncuttable" ? "Cannot free" : "Some breakage"}</td></tr>`).join("")}</table>`;
+      h += fold("x:" + m.id, "ln", `<span class="lnn">Waste rock</span><span class="dim small">${x.clean} clean</span>`, w);
     }
     return h + `</div>`;
   }
@@ -357,7 +365,7 @@
       const vmax = Math.max(0, ...gems.map(gv));
       h += `<div class="win"><div class="title">Gems inside</div><table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div>${bar(g.chance, gmax)}</td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${g.avgPiece ? n0(gv(g)) + bar(gv(g), vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">None</td></tr>`}</table>`
        
-        + `<h3>Host rock</h3><table class="kv">${hosts.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div></td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table></div>`;
+        + `<h3>Host rock</h3><table class="kv"><tr><th>Rock</th><th class="n">Hardness</th><th class="n">Toughness</th><th class="n">Chance</th></tr>${hosts.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div></td><td class="n">${MIN[g.id] ? band(MIN[g.id], MIN[g.id].hardness) : "–"}</td><td class="n">${MIN[g.id] ? band(MIN[g.id], MIN[g.id].toughness) : "–"}</td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table></div>`;
       h += `<div class="win"><div class="title">Sold by</div><table class="kv">${o.soldBy.map((s) => `<tr class="${licOn(s.licence) ? "" : "dim"}"><td><a class="link" href="#/s/${encodeURIComponent(s.merchant)}" data-open="s:${esc(s.merchant)}">${esc(s.merchantName)}</a> <span class="dim small">${esc(s.lineName)}</span><div class="small dim">${pct(s.share)} of line</div></td><td class="n">${perG(o, s)}</td><td class="n">${licBadge(s.licence)}</td></tr>`).join("")}`
         + o.auction.map((a) => `<tr class="${aucOn(a) ? "" : "dim"}"><td>Auction <span class="dim small">${esc(a.hall)}</span>${a.special ? `<div class="small dim">${aucTxt(a)}</div>` : ""}</td><td></td><td class="n">${licBadge(a.min)}${a.max != null && a.max !== a.min ? `–${licBadge(a.max)}` : ""}</td></tr>`).join("") + `</table>`
         + `</div>`;

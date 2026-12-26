@@ -147,6 +147,12 @@ details.ex p { margin: 6px 0; }
 .hero .fam { font-size: 13px; color: var(--al-head); }
 .lic-list label { display: grid; grid-template-columns: 22px 24px 1fr; gap: 8px; align-items: center; padding: 8px 2px; cursor: pointer; }
 .lic-list img { width: 24px; height: 24px; }
+.rb { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rb b { min-width: 1ch; text-align: right; }
+.rb.bad b { color: #e07a62; } .rb.warn b { color: #d9b25a; } .rb.ok b { color: #8fc27a; }
+.rbar { position: relative; display: inline-block; width: 46px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #a8473a, #b99436 45%, #5f9a4e); }
+.rbar.inv { background: linear-gradient(90deg, #5f9a4e, #b99436 55%, #a8473a); }
+.rbar i { position: absolute; top: -3px; width: 3px; height: 11px; border-radius: 2px; background: #f3e6cf; box-shadow: 0 0 2px #000; transform: translateX(-50%); }
 .banner { margin: -4px 0 10px; height: 168px; overflow: hidden; border-radius: 4px; background: radial-gradient(ellipse at 50% 100%, #2a2119, #0e0b09 75%); display: flex; justify-content: center; }
 .banner img { height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: center bottom; }
 footer.foot { text-align: center; font-size: 12px; color: var(--al-dim); padding: 10px 0 0; }
