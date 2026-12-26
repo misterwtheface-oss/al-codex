@@ -950,10 +950,11 @@
   function viewLedger() {
     const L = st.led, cr = credits(), days = dayCount(), mv = dayMoves(), N = F.dayNet(mv, 0), byDay = by(N.rows, "day");
     const earned = N.rows.reduce((a, r) => a + r.sold, 0), spent = N.rows.reduce((a, r) => a + r.paid, 0), du = F.dues(D.calc, licAt(days), gameDiff());
-    const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null;
+    const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null, start = F.startMoney(D.calc, gameDiff()), cash = start + N.total;
     DC.net = byDay;
     for (const m of mv) if (m.dues && byDay[m.day]) byDay[m.day].dues = (byDay[m.day].dues || 0) + m.dues;
-    let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
+    let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Money now</td><td class="n ${cash < 0 ? "bad" : ""}">${n0(cash)}</td></tr>`
+      + `<tr><td>Starting money</td><td class="n">${n0(start)} <span class="small dim">${esc(gameDiff())}</span></td></tr><tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
       + `<tr><td>Net over ${days} day${days > 1 ? "s" : ""}</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total)}</td></tr>`
       + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
       + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? `<div class="small dim">dues ${n0(du.fee)} every ${du.period} days</div>` : ""}</td></tr>`
@@ -964,7 +965,7 @@
     for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
     for (let d = days; d >= 1; d--) {
       const r = byDay[d], up = L.licences.find((x) => x.day === d);
-      const head = `<span class="lnn">Day ${d}</span>${up ? licBadge(up.licence) : ""}<span class="small ${r && r.net < 0 ? "bad" : "dim"}">${r && r.net ? signed(r.net) : ""}</span><span class="small dim dtot">total ${signed(tot[d])}</span>`;
+      const head = `<span class="lnn">Day ${d}</span>${up ? licBadge(up.licence) : ""}<span class="small ${r && r.net < 0 ? "bad" : "dim"}">${r && r.net ? signed(r.net) : ""}</span><span class="small dim dtot">money ${n0(start + tot[d])}</span>`;
       h += fold("d:" + d, "ln day", head, dayBody(d, cr, DC));
     }
     h += `<div class="win"><div class="title">This game</div><div class="ctl"><label>Difficulty<select data-leddiff>${opt(DIFF.order.map((k) => [k, k]), gameDiff())}</select></label></div>`

@@ -270,6 +270,12 @@
     const fee = base ? Math.max(0, halfEven(base * Math.max(L ? L.associationFee : 1, 0) * 2 + 0.5) >> 1) : 0;
     return { fee, period: c.fees.periodDays, perDay: fee / c.fees.periodDays, afloat: Math.ceil(fee / c.fees.periodDays) };
   }
+  /* LED-19, 03_shop.md "Currencies and starting money": a new game's Millennium Coin = RoundToInt(InitialFundsMultiplier x
+     250) (GetInitialCurrencyAmount c:145542250), per difficulty from the extract; an unknown difficulty takes the default */
+  function startMoney(c, diff) {
+    const L = (c.startMoney || {}).levels || {};
+    return L[diff] != null ? L[diff] : L[(c.difficulty || {}).default] || 0;
+  }
   /* dues calendar (LED-15, LED-18; 08_association_dues.md "Dues calendar"): the account opens on day 1 at the licence held then
      (c:145797d70), bills fall on firstDueDay + k x period (c:145795900), each bill = the fee of the period just ended,
      then a queued upgrade fee takes over (RegisterNextLicense c:1457973c0 sets NextPeriodFee; an upgrade on a bill day
@@ -304,7 +310,7 @@
     return { rows, span, total, avg: span ? total / span : 0, short: span ? Math.max(0, perDay - total / span) : 0 };
   }
 
-  const api = { breakEven, jewelShare, dues, duesSchedule, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  const api = { breakEven, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);
