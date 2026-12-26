@@ -268,17 +268,23 @@
     const f = FAM[m.family];
     const render = () => {
       let h = `<div class="hero">${gi(m)}<div><div class="fam">${esc(f.name)} · ${ROLE[m.role]}</div>${m.description ? `<p class="lead">${esc(m.description)}</p>` : ""}</div></div>`;
-      if (m.notes && m.notes.length) h += `<div class="win"><div class="title">Where it fits</div><ul class="notes">${m.notes.map((n) => `<li class="${n.kind}">${esc(n.text)}</li>`).join("")}</ul></div>`;
-      h += `<div class="win"><div class="title">Basics</div><table class="kv">`
-        + `<tr><td>Hardness</td><td class="n">${band(m, m.hardness)}</td></tr><tr><td>Toughness</td><td class="n">${band(m, m.toughness)}</td></tr>`
-        + (m.role === "gem" ? `<tr><td>Gem rank</td><td class="n">${m.gemRank}</td></tr>` : "")
-        + `<tr><td>Price factor</td><td class="n">${m.price}</td></tr>`
-        + `<tr><td>Torch shows</td><td class="n">${torchTxt(m.id)}</td></tr>`
-        + `<tr><td>Quality tiers</td><td class="n">${m.qualityEnabled ? "Yes" : "No"}</td></tr><tr><td>Can be faceted</td><td class="n">${m.facetable ? "Yes" : "No"}</td></tr>`
-        + `<tr><td>First sold at</td><td class="n">${licBadge(m.firstLicence)}${m.firstChance ? ` <span class="dim small">${pct(m.firstChance)} of stones</span>` : ""}</td></tr></table>`
-        + (m.heat.length ? `<h3>Heat</h3><table class="kv">${m.heat.map((x) => `<tr><td>${x.tempF}°F</td><td>${(HEAT[x.effect] || ((v) => x.effect + " " + v))(x.value, x.target)}</td></tr>`).join("")}</table>` : "") + `</div>`;
+      // REV-3: the codex's own rows, labels, icons and order (FunctionLibraryGCMC:CreateMineralDetailItems, basic page:
+      // Gem Grade if ranked, Hardness, Toughness, Transmitted Colour unless black, Value per Unit, faceting, Material
+      // Multiplier unless 1; then heat; the advanced page = Physical Break Efficiency, Etching Efficiency). COD-4 dropped.
+      const CI = D.codexIcons, cr = m.codexRows || {}, row = (ic, label, val) => `<tr><td><img class="ci" src="${esc(CI[ic])}" alt="">${label}</td><td class="n">${val}</td></tr>`;
+      h += `<div class="win"><div class="title">Codex</div><table class="kv">`
+        + (m.gemRank ? row("gemLevel", "Gem Grade", m.gemRank) : "")
+        + row("hardness", "Hardness", band(m, m.hardness)) + row("toughness", "Toughness", band(m, m.toughness))
+        + (m.shade ? row("color", "Transmitted Colour", `${m.torchVisible ? swatch(m) : ""}${esc(m.shade)}`) : "")
+        + row("price", "Value per Unit", m.price ? trim(m.price, 3) : `<span class="dim">No market value</span>`)
+        + `<tr><td colspan="2"><img class="ci" src="${esc(CI.facet)}" alt="">${m.facetable ? "Can Be Faceted" : "Cannot Be Faceted"}</td></tr>`
+        + (cr.material != null && cr.material !== 1 ? row("material", "Material Multiplier", pct(cr.material)) : "")
+        + `</table>`
+        + (m.heat.length ? `<h3>Heat</h3><table class="kv">${m.heat.map((x) => `<tr><td>${x.tempF}°F</td><td>${(HEAT[x.effect] || ((v) => x.effect + " " + v))(x.value, x.target)}</td></tr>`).join("")}</table>` : "")
+        + fold("adv:" + m.id, "ln", `<span class="lnn">Advanced</span>`, `<table class="kv">${row("physical", "Physical Break Efficiency", pct(cr.physical != null ? cr.physical : 1))}${row("acid", "Etching Efficiency", pct(cr.acid != null ? cr.acid : 1))}</table>`)
+        + `</div>`;
       if (m.effects) {
-        h += `<div class="win"><div class="title">Jewellery effect</div><table class="kv"><tr><th>Effect</th><th class="n">Base</th><th class="n">Worn</th><th class="n">Rank</th></tr>`
+        h += `<div class="win"><div class="title"><img class="ci" src="${esc(D.codexIcons.ability)}" alt="">Gem Ability</div><table class="kv"><tr><th>Effect</th><th class="n">Base</th><th class="n">Worn</th><th class="n">Rank</th></tr>`
           + m.effects.map((e) => `<tr><td><a class="link" href="#/e/${e.attribute}" data-open="e:${e.attribute}">${esc(e.name)}</a>${e.beneficial ? "" : ` <span class="bad small">drawback</span>`}</td><td class="n">${fmtEff(e.op, e.value)}</td><td class="n">${fmtEff(e.op, e.ref)}</td><td class="n">${e.rank} of ${e.of}</td></tr>`).join("")
           + `</table></div>`;
       }

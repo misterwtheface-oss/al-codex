@@ -51,6 +51,15 @@ def _tint(ims):
                                 im.getchannel('A')))
 ui['node'] = sh.ship(TEX + 'T_WindowRec_New.png', 'ui', 'node', fn=_tint)
 
+# codex row icons (REV-3): the icons FunctionLibraryGCMC:CreateMineralDetailItems hands each WBP_DetailItem, in the
+# codex's own row order; gem ability = RefreshMineralDetails' T_Icon_DiamondRing
+CODEX_ICONS = [('gemLevel', 'CharacterAndItem/ItemSystem/Textures/T_Icon_Achievement'), ('hardness', 'UIMisc/Texture/T_Icon_Pickaxe'),
+               ('toughness', 'UIMisc/Texture/T_Icon_Spade'), ('color', 'UIMisc/Texture/T_Icon_Palette'),
+               ('price', 'UIMisc/Texture/T_Icon_Cash_BagMoney'), ('facet', 'UIMisc/Texture/T_Icon_CutDiamond'),
+               ('material', 'UIMisc/Texture/T_Icon_Ore'), ('physical', 'UIMisc/Texture/T_Icon_Chisel'),
+               ('acid', 'UIMisc/Texture/T_Icon_JewelryDesign_AlchemyFlask'), ('ability', 'UIMisc/Texture/T_Icon_DiamondRing')]
+codex_icons = {k: sh.ship('assets/tex/GCMC/Content/AGCMC/' + p_ + '.png', 'codex', k, size=48) for k, p_ in CODEX_ICONS}
+
 fam_icon = {}
 for f in codex['families']:
     rel = sh.ship(f['icon'], 'family', f['id'].replace('Material_', '').lower(), size=64) if f['icon'] else None
@@ -110,7 +119,7 @@ for c in codex['selling']['customers']:
 
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',
-          'firstLicence', 'firstChance', 'bestChance', 'notes', 'valueRank', 'shade', 'band', 'torchHex', 'torchVisible')
+          'firstLicence', 'firstChance', 'bestChance', 'notes', 'valueRank', 'shade', 'band', 'torchHex', 'torchVisible', 'codexRows')
 minerals = [{k: m[k] for k in KEEP_M if k in m} for m in codex['minerals']]
 used_ores = {s['ore'] for m in minerals for s in m['sources']}
 ores = codex['ores']
@@ -143,6 +152,7 @@ data = {
     'talents': tal,
     'ev': codex['ev'],
     'ui': {k: sh.ver(v) for k, v in ui.items()},
+    'codexIcons': {k: sh.ver(v) for k, v in codex_icons.items()},
 }
 
 # checks (DAT-1, DAT-3)
@@ -154,7 +164,7 @@ for m in minerals:
     for b in (m.get('extraction') or {}).get('best', []):
         if b['rock'] not in ids: errors.append('mineral %s best rock %s not in codex' % (m['id'], b['rock']))
 sh.check([f['icon'] for f in data['families'] if f['icon']] + [l['icon'] for l in data['licences'] if l['icon']]
-         + [v for v in data['ui'].values() if v] + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')]
+         + [v for v in data['ui'].values() if v] + list(data['codexIcons'].values()) + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')]
          + [c['portrait'] for c in data['selling']['customers'] if c.get('portrait')]
          + list(tal['frames'].values()) + [t['icon'] for t in tal['tree']])
 errors += ['talent %s has no icon' % t['id'] for t in tal['tree'] if not t['icon']]

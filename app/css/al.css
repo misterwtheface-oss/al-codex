@@ -147,6 +147,9 @@ details.ex p { margin: 6px 0; }
 .hero .fam { font-size: 13px; color: var(--al-head); }
 .lic-list label { display: grid; grid-template-columns: 22px 24px 1fr; gap: 8px; align-items: center; padding: 8px 2px; cursor: pointer; }
 .lic-list img { width: 24px; height: 24px; }
+table.kv td:first-child:has(> .ci) { padding-left: 4px; }
+table.kv td:first-child:has(> .ci)::before { display: none; }
+.ci { width: 18px; height: 18px; vertical-align: -4px; margin-right: 7px; opacity: 0.9; }
 .rb { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .rb b { min-width: 1ch; text-align: right; }
 .rb.bad b { color: #e07a62; } .rb.warn b { color: #d9b25a; } .rb.ok b { color: #8fc27a; }
