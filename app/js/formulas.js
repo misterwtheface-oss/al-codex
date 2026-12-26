@@ -271,14 +271,23 @@
   /* D-046, 03_shop.md "Price factor odds" + "which minerals a commission accepts": the average markup of an ore
      commission for one mineral at one licence = the line means (request_factor_odds.py, exact) of the open Ore lines,
      weighted by the chance a random offer of each line accepts the mineral; null when no open line takes it */
-  function commissionMean(customers, mineral, licence) {
+  function commissionMean(customers, mineral, licence, type) {
     let w = 0, m = 0;
     for (const c of customers) for (const l of c.lines) {
-      if (l.type !== "Ore" || licence < l.licences[0] || licence > l.licences[1]) continue;
+      if (l.type !== (type || "Ore") || licence < l.licences[0] || licence > l.licences[1]) continue;
       const a = l.accepts.find((x) => x.id === mineral);
       if (a && a.p > 0) { w += a.p; m += a.p * l.mean; }
     }
     return w > 0 ? m / w : null;
+  }
+  /* REV-13, 02_jewelry.md "Jewelry value and the functional gem": FL:GetJewelryGemValue over the real gems' prices
+     (S = sum, M = max, r = S - M; r <= M/2 -> S, else M + M/4 + 0.5 sqrt((M/2)^2 + 2M(r - M/2))) + Round(metal value)
+     (FL:GetJewelryBaseValue); parts, complexity and balance add nothing. metal = c.jewelry.metals id or none */
+  function jewelryValue(c, prices, metal) {
+    const ps = prices.map((p) => Math.max(p, 0)), S = ps.reduce((a, b) => a + b, 0), M = Math.max(0, ...ps), r = S - M;
+    const gv = r <= M / 2 ? S : M + M / 4 + 0.5 * Math.sqrt(Math.pow(M / 2, 2) + 2 * M * (r - M / 2));
+    const mt = ((c.jewelry || {}).metals || []).find((x) => x.id === metal);
+    return mt ? Math.round(gv + Math.round(mt.value)) : Math.round(gv);
   }
   // DQ-11: a jewellery sale minus its metal, shared among its gems by each gem's own value (equal shares when none has one)
   function jewelShare(price, metalCost, values) {
@@ -332,7 +341,7 @@
     return { rows, span, total, avg: span ? total / span : 0, short: span ? Math.max(0, perDay - total / span) : 0 };
   }
 
-  const api = { breakEven, commissionMean, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  const api = { breakEven, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

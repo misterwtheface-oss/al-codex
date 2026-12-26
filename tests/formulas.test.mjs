@@ -215,5 +215,9 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
   void MINS0;
 }
 
+// REV-13 jewellery value, 02 worked example: gems 500 + 400 + 300 -> 983; with a Gold base (+300) -> 1,283
+near("jewellery 500+400+300", F.jewelryValue(AL.calc, [500, 400, 300]), 983, 0);
+near("jewellery + Gold", F.jewelryValue(AL.calc, [500, 400, 300], "JewelryMaterial_Gold"), 1283, 0);
+near("jewellery one gem + Iron", F.jewelryValue(AL.calc, [700], "JewelryMaterial_Iron"), 800, 0);
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);
