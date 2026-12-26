@@ -29,7 +29,7 @@
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
   if (!st.led || !Array.isArray(st.led.stones) || !Array.isArray(st.led.jewels)) st.led = { v: 1, stones: [], jewels: [] };
-  for (const k of ["income", "dues", "licences"]) if (!Array.isArray(st.led[k])) st.led[k] = [];
+  for (const k of ["income", "costs", "dues", "licences"]) if (!Array.isArray(st.led[k])) st.led[k] = [];
   st.led.dues = []; // LED-13 dropped (D-042): dues are predicted from the licence upgrades (LED-15), never logged
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } };
 
@@ -800,11 +800,20 @@
   const pieceOf = (s, id) => s.pieces.find((x) => x.id === id);
   const allPieces = () => st.led.stones.flatMap((s) => s.pieces.map((p) => ({ s, p })));
   const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day),
-    ...["jewels", "income", "licences"].flatMap((k) => st.led[k].map((x) => x.day)));
+    ...["jewels", "income", "costs", "licences"].flatMap((k) => st.led[k].map((x) => x.day)));
   const BUYERS = [["Commission", "Commission"], ...D.selling.customers.map((c) => [c.id, c.name]), ["Other", "Other buyer"]];
   const buyerName = (k) => (BUYERS.find((b) => b[0] === k) || [k, k])[1];
-  const INCOME = [["event", "Scripted event"], ["other", "Other income"]];
-  const incomeName = (k) => (INCOME.find((x) => x[0] === k) || [k, k])[1];
+  // money entries that are not a stone or a piece sale: income (LED-11) and losses (LED-20); one form for both
+  const INCOME = [["auction", "Auction"], ["event", "Scripted event"], ["other", "Other income"]];
+  const COSTS = [["repair", "Repair"], ["tool", "Tool"], ["item", "Item"], ["other", "Other loss"]];
+  const MONEY = { income: { list: INCOME, noun: "income", title: "Income" }, costs: { list: COSTS, noun: "loss", title: "Loss" } };
+  const moneyName = (kind, k) => (MONEY[kind].list.find((x) => x[0] === k) || [k, k])[1];
+  /* the three day actions (LED-21): each opens its entry types, a pick swaps in that form */
+  const LOGS = {
+    income: { title: "Log income", items: [["sale", "Sale"], ...INCOME.map(([k, n]) => ["income:" + k, n])] },
+    loss: { title: "Log a loss", items: [["buy", "Purchase"], ...COSTS.map(([k, n]) => ["costs:" + k, n])] },
+    other: { title: "Log something else", items: [["lic", "Licence upgrade"]] },
+  };
   const METALS = D.minerals.filter((m) => m.role === "metal").sort((a, b) => a.name.localeCompare(b.name));
   const opt = (list, cur) => list.map(([k, n]) => `<option value="${esc(k)}"${String(k) === String(cur) ? " selected" : ""}>${esc(n)}</option>`).join("");
   const LIC_OPTS = () => D.licences.map((l) => [l.level, l.name]);
@@ -925,6 +934,7 @@
       .concat(allPieces().filter((x) => x.p.state === "sold" && x.p.sale).map((x) => ({ day: x.p.sale.day, sold: num(x.p.sale.price) })))
       .concat(L.jewels.map((j) => ({ day: j.day, paid: num(j.metalCost), sold: num(j.price) })))
       .concat(L.income.map((x) => ({ day: x.day, sold: num(x.amount) })))
+      .concat(L.costs.map((x) => ({ day: x.day, paid: num(x.amount) })))
       .concat(duesCal().bills.filter((b) => b.day <= dayCount()).map((b) => ({ day: b.day, paid: b.fee, dues: b.fee })));
   }
   const row = (attr, name, sub, val, cls) => `<li class="row" ${attr} style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${name}</div>${sub}</div><div class="val ${cls || ""}">${val}</div></li>`;
@@ -948,8 +958,10 @@
     for (const j of L.jewels.filter((y) => y.day === d))
       items.push(row(`data-ledjewel="${esc(j.id)}"`, `Jewellery: ${esc(j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? gemName(x.p) : "?"; }).join(" + "))}`, `<div class="sub">${MIN[j.metal] ? esc(MIN[j.metal].name) + " −" + n0(num(j.metalCost)) + " · " : ""}${esc(buyerName(j.buyer))}</div>`, n0(num(j.price)), "ok"));
     for (const x of L.income.filter((y) => y.day === d))
-      items.push(row(`data-ledincome="${esc(x.id)}"`, esc(x.note || incomeName(x.source)), `<div class="sub">${esc(incomeName(x.source))}</div>`, num(x.amount) ? n0(num(x.amount)) : "", "ok"));
-    const acts = [["buy", "Log a purchase"], ["sale", "Log a sale"], ["income", "Log income or an event"], ["lic", "Log a licence upgrade"]];
+      items.push(row(`data-ledmoney="income|${esc(x.id)}"`, esc(x.note || moneyName("income", x.source)), `<div class="sub">${esc(moneyName("income", x.source))}</div>`, num(x.amount) ? n0(num(x.amount)) : "", "ok"));
+    for (const x of L.costs.filter((y) => y.day === d))
+      items.push(row(`data-ledmoney="costs|${esc(x.id)}"`, esc(x.note || moneyName("costs", x.source)), `<div class="sub">${esc(moneyName("costs", x.source))}</div>`, num(x.amount) ? "−" + n0(num(x.amount)) : "", "bad"));
+    const acts = [["income", "Log income"], ["loss", "Log a loss"], ["other", "Log something else"]];
     // LED-18: what the day must clear (its dues not counted) so the period's dues are covered
     const P = DC.day[d], r = DC.net[d], made = r ? r.net + (r.dues || 0) : 0;
     const afloat = P && P.afloat ? `<p class="small">To stay afloat: ${n0(P.afloat)} a day <span class="dim">(dues ${n0(P.fee)} on day ${P.bill})</span>${r ? (made < P.afloat ? ` · <span class="warn">short by ${n0(P.afloat - made)}</span>` : ` · <span class="ok">cleared</span>`) : ""}</p>` : "";
@@ -980,7 +992,7 @@
     }
     h += `<div class="win"><div class="title">This game</div><div class="ctl"><label>Difficulty<select data-leddiff>${opt(DIFF.order.map((k) => [k, k]), gameDiff())}</select></label></div>`
       + `<label class="lg"><input type="checkbox" data-ledfollow${st.followLed ? " checked" : ""}> Use the ledger's licence in every tab</label>`
-      + `<div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length || L.income.length || L.licences.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button><button class="btn" data-led="clear">${ledArm ? "Tap again to clear" : "Clear the ledger"}</button></div><p class="small dim">Kept in this browser only.</p></div>`;
+      + `<div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length || L.income.length || L.costs.length || L.licences.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button><button class="btn" data-led="clear">${ledArm ? "Tap again to clear" : "Clear the ledger"}</button></div><p class="small dim">Kept in this browser only.</p></div>`;
     return h;
   }
 
@@ -1262,15 +1274,15 @@
     return layer;
   }
 
-  /* income or event (LED-11): money that is not a sale (a scripted event's reward); amount 0 = a note on the day */
-  function incomeLayer(iid, day) {
-    const x0 = iid && st.led.income.find((x) => x.id === iid);
-    const f = x0 ? Object.assign({}, x0) : { day: day || dayCount(), source: "event", note: "", amount: "" };
-    const layer = { title: x0 ? "Income or event" : "Log income or an event" };
-    layer.render = () => `<div class="ctl"><label>Source<select data-if="source">${opt(INCOME, f.source)}</select></label></div>`
+  /* income (LED-11: auction, event reward; amount 0 = a note on the day) or a loss (LED-20: repair, tool, item) */
+  function moneyLayer(kind, iid, day, source) {
+    const M = MONEY[kind], x0 = iid && st.led[kind].find((x) => x.id === iid);
+    const f = x0 ? Object.assign({}, x0) : { day: day || dayCount(), source: source || M.list[0][0], note: "", amount: "" };
+    const layer = { title: x0 ? M.title : "Log " + (kind === "costs" ? "a loss" : "income") };
+    layer.render = () => `<div class="ctl"><label>${kind === "costs" ? "Kind" : "Source"}<select data-if="source">${opt(M.list, f.source)}</select></label></div>`
       + `<div class="ctl"><label>What it was<input type="text" maxlength="80" value="${esc(f.note)}" data-if="note" placeholder="Optional"></label></div>`
       + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-if="day"></label><label>Amount, if any<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`
-      + `<div class="ctl"><button class="btn" data-iact2="save">${x0 ? "Save the income" : "Log the income"}</button>${x0 ? `<button class="btn" data-iact2="del">${layer.arm ? "Tap again to delete" : "Delete the income"}</button>` : ""}</div>`;
+      + `<div class="ctl"><button class="btn" data-iact2="save">${(x0 ? "Save the " : "Log the ") + M.noun}</button>${x0 ? `<button class="btn" data-iact2="del">${layer.arm ? "Tap again to delete" : "Delete the " + M.noun}</button>` : ""}</div>`;
     layer.bind = (el) => {
       el.addEventListener("input", (e) => { const k = e.target.dataset.if; if (k) f[k] = e.target.value; });
       el.addEventListener("change", (e) => { const k = e.target.dataset.if; if (k) f[k] = e.target.value; });
@@ -1279,15 +1291,26 @@
         if (!b) return;
         if (b.dataset.iact2 === "del") {
           if (!layer.arm) { layer.arm = true; drawOv(true); return; }
-          st.led.income = st.led.income.filter((x) => x !== x0);
+          st.led[kind] = st.led[kind].filter((x) => x !== x0);
         } else {
           const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), source: f.source, note: String(f.note || "").slice(0, 80), amount: Math.round(num(f.amount)) };
-          if (x0) Object.assign(x0, rec); else st.led.income.push(Object.assign({ id: uid() }, rec));
+          if (x0) Object.assign(x0, rec); else st.led[kind].push(Object.assign({ id: uid() }, rec));
         }
         persist(); closeOv();
       });
     };
     return layer;
+  }
+  function logLayer(key, day) {
+    const G = LOGS[key];
+    return { title: `${G.title} · day ${day}`, render: () => `<ul class="rows">${G.items.map(([k, n]) => row(`data-logpick="${esc(k)}"`, esc(n), "", "")).join("")}</ul>`,
+      bind: (el) => el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-logpick]");
+        if (!b) return;
+        const [k, src] = b.dataset.logpick.split(":");
+        stack[stack.length - 1] = k === "sale" ? pickSaleLayer(day) : k === "buy" ? buyLayer({ day }) : k === "lic" ? licLayer(null, day) : moneyLayer(k, null, day, src);
+        drawOv();
+      }) };
   }
 
   /* back up (LED-8): the ledger as a JSON file; import merges new entries by id or replaces the ledger */
@@ -1303,13 +1326,13 @@
     if (!x || !Array.isArray(x.stones)) return null;
     const stones = x.stones.filter((s) => s && s.id && Array.isArray(s.pieces)).map((s) => Object.assign({}, s, { pieces: s.pieces.filter((p) => p && p.id) }));
     return { v: 1, stones, jewels: Array.isArray(x.jewels) ? x.jewels.filter((j) => j && j.id && Array.isArray(j.gems)) : [],
-      income: Array.isArray(x.income) ? x.income.filter((i) => i && i.id) : [],
+      income: Array.isArray(x.income) ? x.income.filter((i) => i && i.id) : [], costs: Array.isArray(x.costs) ? x.costs.filter((i) => i && i.id) : [],
       dues: Array.isArray(x.dues) ? x.dues.filter((i) => i && i.id) : [], licences: Array.isArray(x.licences) ? x.licences.filter((i) => i && i.id) : [],
       days: +x.days || 1, diff: x.diff };
   }
   function importLayer(data, err) {
     return { title: "Import a ledger", render: () => (err ? `<p class="bad">${esc(err)}</p>`
-      : `<p>The file holds ${data.stones.length} stone${data.stones.length === 1 ? "" : "s"} and ${data.jewels.length} jewellery sale${data.jewels.length === 1 ? "" : "s"} and ${data.income.length} other income entr${data.income.length === 1 ? "y" : "ies"}.</p>`
+      : `<p>The file holds ${data.stones.length} stone${data.stones.length === 1 ? "" : "s"} and ${data.jewels.length} jewellery sale${data.jewels.length === 1 ? "" : "s"} and ${data.income.length + data.costs.length} other money entr${data.income.length + data.costs.length === 1 ? "y" : "ies"}.</p>`
         + `<div class="ctl"><button class="btn" data-iact="merge">Merge into my ledger</button><button class="btn" data-iact="replace">Replace my ledger</button></div>`),
     bind: (el) => el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-iact]");
@@ -1319,7 +1342,7 @@
         const has = new Set(st.led.stones.map((s) => s.id)), hasJ = new Set(st.led.jewels.map((j) => j.id));
         st.led.stones.push(...data.stones.filter((s) => !has.has(s.id)));
         st.led.jewels.push(...data.jewels.filter((j) => !hasJ.has(j.id)));
-        for (const k of ["income", "dues", "licences"]) { const has2 = new Set(st.led[k].map((i) => i.id)); st.led[k].push(...data[k].filter((i) => !has2.has(i.id))); }
+        for (const k of ["income", "costs", "dues", "licences"]) { const has2 = new Set(st.led[k].map((i) => i.id)); st.led[k].push(...data[k].filter((i) => !has2.has(i.id))); }
         st.led.days = Math.max(+st.led.days || 1, data.days);
       }
       persist(); closeAll();
@@ -1339,21 +1362,18 @@
     });
   });
   main.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-led],[data-ledstone],[data-ledjewel],[data-ledincome],[data-ledsale],[data-ledlic]");
+    const b = e.target.closest("[data-led],[data-ledstone],[data-ledjewel],[data-ledmoney],[data-ledsale],[data-ledlic]");
     if (!b) return;
     const k = b.dataset.led, day = +b.dataset.day || dayCount();
     if (k !== "clear") ledArm = false;
     if (b.dataset.ledstone) openOv(stoneLayer(b.dataset.ledstone));
     else if (b.dataset.ledjewel) openOv(jewelLayer(b.dataset.ledjewel));
-    else if (b.dataset.ledincome) openOv(incomeLayer(b.dataset.ledincome));
+    else if (b.dataset.ledmoney) { const [kind, id] = b.dataset.ledmoney.split("|"); openOv(moneyLayer(kind, id)); }
     else if (b.dataset.ledsale) { const [sid, pid] = b.dataset.ledsale.split("|"); openOv(sellLayer(sid, pid)); }
     else if (b.dataset.ledlic) openOv(licLayer(b.dataset.ledlic));
-    else if (k === "buy") openOv(buyLayer({ day }));
-    else if (k === "sale") openOv(pickSaleLayer(day));
-    else if (k === "income") openOv(incomeLayer(null, day));
-    else if (k === "lic") openOv(licLayer(null, day));
+    else if (LOGS[k]) openOv(logLayer(k, day));
     else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; persist(); render(); }
-    else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], dues: [], licences: [], days: 1 }; seedStart(); persist(); render(); }
+    else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], costs: [], dues: [], licences: [], days: 1 }; seedStart(); persist(); render(); }
     else if (k === "export") exportLedger();
     else if (k === "import") fileIn.click();
   });
