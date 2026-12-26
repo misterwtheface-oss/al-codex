@@ -429,12 +429,13 @@
     const e = EFF[attr];
     if (!e) return null;
     return { title: esc(e.name), render: () => {
-      const gmax = Math.max(0, ...e.gems.map((g) => Math.abs(F.delta(e.op, g.ref))));
-      return `<div class="win"><div class="title">Gems ranked</div><table class="kv"><tr><th>Gem</th><th class="n">Base</th><th class="n">Worn</th><th class="n">From</th></tr>`
-        + e.gems.map((g) => `<tr class="${licOn(g.firstLicence) ? "" : "dim"}"><td>${mlink(g.id)}${g.beneficial ? "" : ` <span class="bad small">drawback</span>`}${bar(Math.abs(F.delta(e.op, g.ref)), gmax)}</td><td class="n">${fmtEff(e.op, g.value)}</td><td class="n">${fmtEff(e.op, g.ref)}</td><td class="n">${licBadge(g.firstLicence)}</td></tr>`).join("")
+      const gs = byReach(e), gmax = Math.max(0, ...gs.map((g) => Math.max(0, reachGain(e, g))));
+      return `<div class="win"><div class="title">Gems ranked by strength reached</div><table class="kv"><tr><th>Gem</th><th class="n">Base</th><th class="n">At best</th><th class="n">From</th></tr>`
+        + gs.map((g) => { const r = reachOf(g); return `<tr class="${r ? "" : "dim"}"><td>${mlink(g.id)}${g.beneficial ? "" : ` <span class="bad small">drawback</span>`}${r ? `<div class="small dim">up to ${r[0]} g</div>` : ""}${bar(Math.max(0, reachGain(e, g)), gmax)}</td><td class="n">${fmtEff(e.op, g.value)}</td><td class="n">${r ? fmtEff(e.op, r[1]) : "–"}</td><td class="n">${licBadge(g.firstLicence)}</td></tr>`; }).join("")
         + `</table></div>`;
     } };
   }
+
 
   /* ---------------------------------------------------------------- Buying (BUY-1..3) */
   /* Buying = the sellers only (REV-6, BUY-1 dropped): the search keeps the sellers, lines and stones that can hold a mineral
@@ -615,15 +616,22 @@
     const sw = `<div class="ctl"><div class="switch">${[["effects", "Best gems"], ["loadout", "Plan a loadout"]].map(([k, n]) => `<button data-jwmode="${k}" class="${st.jwMode === k ? "on" : ""}">${n}</button>`).join("")}</div></div>`;
     return sw + (st.jwMode === "loadout" ? jwLoadout() : jwEffects());
   }
-  function bestOpen(e) { return e.gems.find((g) => g.beneficial && g.firstLicence && licOn(g.firstLicence)); }
+  /* tiers by achievable strength (REV-8): a gem's worn effect at the largest piece it can come in by your licence, with the
+     best open cut (extract reach[licence]); a weak base on a big crystal can outrank a strong base on a small gem */
+  const reachOf = (g, L) => (g.reach && g.reach[(L || st.top) - 1]) || null;
+  const reachGain = (e, g, L) => { const r = reachOf(g, L); return r ? (e.lowerBetter ? -1 : 1) * F.delta(e.op, r[1]) : -Infinity; };
+  const byReach = (e) => e.gems.slice().sort((a, b) => reachGain(e, b) - reachGain(e, a) || Math.abs(F.delta(e.op, b.ref)) - Math.abs(F.delta(e.op, a.ref)));
+  function bestOpen(e) { return byReach(e).find((g) => g.beneficial && reachOf(g)); }
   function jwEffects() {
     const good = D.effects.filter((e) => e.gems.some((g) => g.beneficial));
     const bad = D.effects.filter((e) => !e.gems.some((g) => g.beneficial));
     const row = (e) => {
-      const b = bestOpen(e), top = e.gems[0];
-      const sub = b ? `Best open: ${gemTag(b.id)} ${fmtEff(e.op, b.value)}${b.id !== top.id ? ` · strongest: ${gemTag(top.id)} (${esc(licShort(top.firstLicence) || "story or quest")})` : ""}`
+      const b = bestOpen(e), L9 = D.licences.length;
+      const top = e.gems.filter((g) => g.beneficial && reachOf(g, L9)).sort((x, y) => reachGain(e, y, L9) - reachGain(e, x, L9))[0];
+      const later = top && (!b || (top.id !== b.id && reachGain(e, top, L9) > reachGain(e, b, L9))) && !licOn(top.firstLicence);
+      const sub = b ? `Best open: ${gemTag(b.id)} ${fmtEff(e.op, b.value)} · up to ${reachOf(b)[0]} g${later ? ` · strongest later: ${gemTag(top.id)} (${esc(licShort(top.firstLicence))})` : ""}`
         : `${e.gems.length} gem${e.gems.length > 1 ? "s" : ""}, none sold at your licences${e.gems.some((g) => !g.firstLicence) ? " (story or quest only)" : ""}`;
-      return `<li class="row${b || !e.gems.some((g) => g.beneficial) ? "" : " off"}" data-open="e:${e.attribute}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(e.name)}</div><div class="sub">${sub}</div></div><div class="val">${b ? fmtEff(e.op, b.ref) : "–"}<div class="small dim">worn</div></div></li>`;
+      return `<li class="row${b || !e.gems.some((g) => g.beneficial) ? "" : " off"}" data-open="e:${e.attribute}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(e.name)}</div><div class="sub">${sub}</div></div><div class="val">${b ? fmtEff(e.op, reachOf(b)[1]) : "–"}<div class="small dim">at best</div></div></li>`;
     };
     return `<div class="win"><div class="title">Effects</div><ul class="rows">${good.map(row).join("")}</ul></div>`
       + (bad.length ? `<div class="win"><div class="title">Drawbacks only</div><ul class="rows">${bad.map(row).join("")}</ul></div>` : "");
