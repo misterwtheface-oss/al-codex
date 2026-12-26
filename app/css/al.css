@@ -228,4 +228,6 @@ details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 
 .lg input { accent-color: var(--al-copper); }
 .day > summary .dtot { margin-left: auto; padding-right: 6px; }
 .day .acts .btn { font-size: 13px; }
+.acts .licup { padding: 1px 6px; line-height: 0; }
+.acts .licup img { height: 20px; width: auto; display: block; }
 .day > summary .lnn { flex: 0 0 auto; }

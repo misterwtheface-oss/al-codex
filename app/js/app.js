@@ -861,11 +861,11 @@
   const KIND = Object.fromEntries(ITEM_KINDS.map(([k, , one]) => [k, one]));
   const MONEY = { income: { list: INCOME, noun: "income", title: "Income" }, costs: { list: COSTS, noun: "loss", title: "Loss" } };
   const moneyName = (kind, k) => (MONEY[kind].list.find((x) => x[0] === k) || [k, k])[1];
-  /* the three day actions (LED-21): each opens its entry types, a pick swaps in that form */
+  /* the day actions (LED-21, D-058): income, purchase, reserve, and the next licence's icon: each opens its entry types, a pick swaps in that form */
   const LOGS = {
     income: { title: "Log income", items: [["sale", "Sale"], ...INCOME.map(([k, n]) => ["income:" + k, n])] },
-    loss: { title: "Log a loss/purchase", items: [["buy", "Stone purchase"], ...COSTS.filter(([k]) => k !== "item").map(([k, n]) => ["costs:" + k, n])] },
-    other: { title: "Log something else", items: [["lic", "Licence upgrade"], ["res:dep", "Reserve fund deposit"], ["res:wd", "Reserve fund withdrawal"]] },
+    loss: { title: "Log purchase", items: [["buy", "Stone purchase"], ...COSTS.filter(([k]) => k !== "item").map(([k, n]) => ["costs:" + k, n])] },
+    reserve: { title: "Reserve", items: [["res:dep", "+ Reserve fund deposit"], ["res:wd", "− Reserve fund withdrawal"]] },
   };
   /* scripted gifts (LED-23, D.gifts from the extract): money picks fill the income form; stones log a free stone */
   const GIFT = Object.fromEntries(D.gifts.money.map((g) => [g.id, g]));
@@ -1034,12 +1034,13 @@
       items.push(row(`data-ledmoney="costs|${esc(x.id)}"`, esc(x.note || moneyName("costs", x.source)), `<div class="sub">${esc(moneyName("costs", x.source))}${ITEM[x.seller + "|" + x.item] ? ` · ${esc(ITEM[x.seller + "|" + x.item].s.name)}${x.qty > 1 ? ` · ×${x.qty}` : ""}` : ""}</div>`, num(x.amount) ? "−" + n0(num(x.amount)) : "", "bad"));
     for (const x of L.reserve.filter((y) => y.day === d))
       items.push(row(`data-ledres="${esc(x.id)}"`, RES[x.kind], `<div class="sub">fund after: ${n0(reserveAt(d))}</div>`, (x.kind === "dep" ? "−" : "+") + n0(num(x.amount)), "dim"));
-    const acts = [["income", "Log income"], ["loss", "Log a loss/purchase"], ["other", "Log something else"]];
+    const acts = [["income", "Log income"], ["loss", "Log purchase"], ["reserve", "Reserve"]], nl = LIC[licAt(d) + 1];
     // LED-18: what the day must clear (its dues not counted) so the period's dues are covered
     const P = DC.day[d], r = DC.net[d], made = r ? r.net + (r.dues || 0) : 0;
     const afloat = P && P.afloat ? `<p class="small">To stay afloat: ${n0(P.afloat)} a day <span class="dim">(dues ${n0(P.fee)} on day ${P.bill})</span>${r ? (made < P.afloat ? ` · <span class="warn">short by ${n0(P.afloat - made)}</span>` : ` · <span class="ok">cleared</span>`) : ""}</p>` : "";
     return afloat + (items.length ? `<ul class="rows">${items.join("")}</ul>` : `<p class="small dim">Nothing logged.</p>`)
-      + `<div class="ctl acts">${acts.map(([k, n]) => `<button class="btn" data-led="${k}" data-day="${d}">${n}</button>`).join("")}</div>`;
+      + `<div class="ctl acts">${acts.map(([k, n]) => `<button class="btn" data-led="${k}" data-day="${d}">${n}</button>`).join("")}`
+      + `${nl ? `<button class="btn licup" data-led="lic" data-day="${d}" title="${esc(nl.name)}" aria-label="${esc(nl.name)}"><img src="${esc(nl.icon)}" alt=""></button>` : ""}</div>`;
   }
   let ledArm = false;
   function viewLedger() {
@@ -1047,18 +1048,18 @@
     const L = st.led, cr = credits(), days = dayCount(), mv = dayMoves(), N = F.dayNet(mv, 0), byDay = by(N.rows, "day");
     const earned = N.rows.reduce((a, r) => a + r.sold, 0), spent = N.rows.reduce((a, r) => a + r.paid, 0), du = F.dues(D.calc, licAt(days), gameDiff());
     const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null, start = F.startMoney(D.calc, gameDiff()), moved = (day) => reserveAt(day) - D.reserve.start, cash = start + N.total - moved(days);
-    const resNow = reserveAt(days), RB = F.reserveBonus(D.reserve, resNow);
+    const resNow = reserveAt(days);
     DC.net = byDay;
     for (const m of mv) if (m.dues && byDay[m.day]) byDay[m.day].dues = (byDay[m.day].dues || 0) + m.dues;
     // LED-26: dues are the last thing a pay day does, so on that day Money now is before the fee, with what can be spent and still pay it
     const payNow = DC.bills.find((x) => x.day === days), held = payNow ? cash + payNow.fee : cash;
     let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Money now</td><td class="n ${held < 0 ? "bad" : ""}">${n0(held)}</td></tr>`
       + (payNow ? `<tr><td>Free to spend today</td><td class="n ${cash < 0 ? "bad" : ""}">${n0(cash)}<div class="small dim">keeps ${n0(payNow.fee)} for tonight's dues</div></td></tr>` : "")
-      + `<tr><td>Reserve fund</td><td class="n">${n0(resNow)}<div class="small dim">Max Awareness +${RB.bonus}${RB.next ? ` · +${RB.bonus + D.reserve.step} at ${n0(RB.next)}` : ""}</div></td></tr>`
+      + `<tr><td>Reserve fund</td><td class="n">${n0(resNow)}</td></tr>`
       + `<tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
       + `<tr><td>Net over ${days} day${days > 1 ? "s" : ""}</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total)}</td></tr>`
       + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
-      + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? `<div class="small dim">dues ${n0(du.fee)} every ${du.period} days</div>` : ""}</td></tr>`
+      + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? ` <span class="small dim">dues ${n0(du.fee)}</span>` : ""}</td></tr>`
       + (next ? `<tr><td>Next dues</td><td class="n">${n0(next.fee)} <span class="small dim">day ${next.day}</span></td></tr>` : "") + `</table></div>`;
     h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage inventory</button></div>`;
     let run = 0;
@@ -1555,6 +1556,7 @@
     else if (b.dataset.ledlic) openOv(licLayer(b.dataset.ledlic));
     else if (b.dataset.ledres) openOv(resLayer(b.dataset.ledres));
     else if (LOGS[k]) openOv(logLayer(k, day));
+    else if (k === "lic") openOv(licLayer(null, day));
     else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; persist(); render(); }
     else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], costs: [], dues: [], licences: [], reserve: [], days: 1 }; seedStart(); persist(); render(); }
     else if (k === "inv") openOv(invLayer());
