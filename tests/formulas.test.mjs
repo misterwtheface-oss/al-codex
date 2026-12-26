@@ -80,6 +80,24 @@ near("difficulty Standard / unknown", F.buyMult(AL.calc, "Standard", true) + F.b
 near("Citrine Ore R1 cost Tight", Math.round(citS.costAvg * F.buyMult(AL.calc, "Tight", true)), 134, 0);
 near("LED-6 shipped ladder: L3 Tight 75 per day", F.dues(AL.calc, 3, "Tight").perDay, 75, 0);
 near("LED-6 shipped ladder: L9 Standard 900 per day", F.dues(AL.calc, 9, "Standard").perDay, 900, 0);
+// DQ-13: the Blueprint fee map is a delta over the constructor's, so Copper / Silver keep 50 / 100 (user: 50, Tight 75)
+near("DQ-13 Copper Standard 50", F.dues(AL.calc, 1, "Standard").fee, 50, 0);
+near("DQ-13 Copper Tight 75", F.dues(AL.calc, 1, "Tight").fee, 75, 0);
+near("DQ-13 Silver Standard 100", F.dues(AL.calc, 2, "Standard").fee, 100, 0);
+near("LED-18 Copper Standard 13 a day", F.dues(AL.calc, 1, "Standard").afloat, 13, 0);
+near("LED-18 Copper Tight 19 a day", F.dues(AL.calc, 1, "Tight").afloat, 19, 0);
+// LED-15 / DQ-14 (03 "Dues calendar"): bills on days 5, 9, 13 ...; an upgrade is billed from the cycle after next
+{
+  const S = F.duesSchedule(AL.calc, [], "Standard", 13);
+  near("LED-15 bill days 5, 9, 13", S.bills.map((b) => b.day).join() === "5,9,13" ? 1 : 0, 1, 0);
+  near("LED-15 Copper bill 50", S.bills[0].fee, 50, 0);
+  const U = F.duesSchedule(AL.calc, [{ day: 6, licence: 3 }], "Tight", 13);
+  near("LED-15 upgrade on day 6: day 9 still Copper 75", U.bills[1].fee, 75, 0);
+  near("LED-15 upgrade on day 6: day 13 Gold 300", U.bills[2].fee, 300, 0);
+  near("LED-15 upgrade on a bill day waits a cycle", F.duesSchedule(AL.calc, [{ day: 5, licence: 2 }], "Standard", 9).bills[1].fee, 50, 0);
+  near("LED-18 day 10 belongs to the Gold period", U.day[10].afloat, 75, 0);
+  near("LED-18 day 4 belongs to the first period", U.day[4].bill, 5, 0);
+}
 near("Citrine Ore R1 cost Relaxed", Math.round(citS.costAvg * F.buyMult(AL.calc, "Relaxed", true)), 97, 0);
 // parity with the extract (build_codex.py stone_at -> soldBy[].atOwn / atTop) for every stone and line: within 1 coin
 for (const [key, lic] of [["atOwn", (l) => l.licence], ["atTop", (l) => Math.max(l.licence || 1, TOP)]]) {
@@ -166,7 +184,7 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
   near("LED-6 L3 Standard dues per day", F.dues(c, 3, "Standard").perDay, 50, 0);
   near("LED-6 L3 Tight dues per day", F.dues(c, 3, "Tight").perDay, 75, 0);
   near("LED-6 L4 Relaxed fee", F.dues(c, 4, "Relaxed").fee, 125, 0);
-  near("LED-6 no fee below Gold", F.dues(c, 2, "Tight").perDay, 0, 0);
+  near("LED-6 no fee where the ladder has none", F.dues(c, 2, "Tight").perDay, 0, 0);
   const d = F.dayNet([{ day: 5, paid: 100 }, { day: 5, sold: 160 }], 75);
   near("LED-6 day net 60 on Tight is short by 15", d.rows[0].short, 15, 0);
   near("LED-10 running total", F.dayNet([{ day: 1, paid: 134 }, { day: 2, sold: 200 }, { day: 3, sold: 30 }], 0).rows[2].total, 96, 0);

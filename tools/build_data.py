@@ -126,6 +126,7 @@ data = {
     'effects': codex['effects'],
     'slots': codex['slots'],
     'calc': codex['calc'],
+    'startStones': codex['startStones'],
     'selling': codex['selling'],
     'talents': tal,
     'ev': codex['ev'],

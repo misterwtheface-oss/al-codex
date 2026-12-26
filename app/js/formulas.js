@@ -268,7 +268,26 @@
   function dues(c, licence, diff) {
     const base = ((c.fees || {}).base || {})[licence] || 0, L = ((c.difficulty || {}).levels || {})[diff];
     const fee = base ? Math.max(0, halfEven(base * Math.max(L ? L.associationFee : 1, 0) * 2 + 0.5) >> 1) : 0;
-    return { fee, period: c.fees.periodDays, perDay: fee / c.fees.periodDays };
+    return { fee, period: c.fees.periodDays, perDay: fee / c.fees.periodDays, afloat: Math.ceil(fee / c.fees.periodDays) };
+  }
+  /* dues calendar (LED-15, LED-18; 03_shop.md "Dues calendar"): the account opens on day 1 at the licence held then
+     (c:145797d70), bills fall on firstDueDay + k x period (c:145795900), each bill = the fee of the period just ended,
+     then a queued upgrade fee takes over (RegisterNextLicense c:1457973c0 sets NextPeriodFee; an upgrade on a bill day
+     comes after that morning's bill). upgrades = [{day, licence}] -> bills [{day, licence, fee}] up to toDay and, per
+     day d, the period it falls in: {licence, fee, bill (its bill day), afloat = ceil(fee / period)} */
+  function duesSchedule(c, upgrades, diff, toDay) {
+    const P = c.fees.periodDays, first = c.fees.firstDueDay || P + 1, ups = upgrades.slice().sort((a, b) => a.day - b.day);
+    let lic = 1, i = 0, pend = null;
+    const take = (until) => { for (; i < ups.length && ups[i].day < until; i++) pend = ups[i].licence; };
+    const bills = [], day = {};
+    for (let D = first, from = 1; from <= toDay; from = D, D += P) {
+      take(D);
+      const fee = dues(c, lic, diff).fee;
+      for (let d = from; d < D && d <= toDay; d++) day[d] = { licence: lic, fee, bill: D, afloat: Math.ceil(fee / P) };
+      if (D <= toDay) bills.push({ day: D, licence: lic, fee });
+      if (pend != null) { lic = pend; pend = null; }
+    }
+    return { bills, day };
   }
   /* day net (LED-6, LED-10): moves = [{day, paid?, sold?}] -> rows per day {day, paid, sold, net, short, total (running net)}; the average runs over
      every day from the first to the last logged (dues fall due on quiet days too) */
@@ -285,7 +304,7 @@
     return { rows, span, total, avg: span ? total / span : 0, short: span ? Math.max(0, perDay - total / span) : 0 };
   }
 
-  const api = { breakEven, jewelShare, dues, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
+  const api = { breakEven, jewelShare, dues, duesSchedule, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, oreValue, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);
