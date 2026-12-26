@@ -929,6 +929,22 @@
     return `<span class="bad">${B.stockP.length ? "Best case loss" : "Loss"} ${n0(B.amount)}</span>`;
   }
   const stoneName = (s) => (s.start ? START.name : s.gift && GSTONE[s.gift] ? GSTONE[s.gift].name : ORE[s.ore] ? ORE[s.ore].name : "Unknown stone");
+  /* weight and host rock at purchase (LED-32, D-059): only there to tell two unbroken stones of one kind apart */
+  const hostsOf = (ore) => (ORE[ore] ? ORE[ore].minerals.filter((x) => x.layer === "host" && MIN[x.id]).sort((a, b) => b.chance - a.chance) : []);
+  const stoneTag = (s) => [s.host && MIN[s.host] ? MIN[s.host].name : "", num(s.weight) ? n0(num(s.weight)) + " g" : ""].filter(Boolean).join(" · ");
+  // a bought stone logged before LED-32 gets a host rock drawn from its stone's host rocks by chance (the rock decides nothing)
+  function fillHosts() {
+    let changed = false;
+    for (const s of st.led.stones) {
+      if (s.start || s.gift || s.host) continue;
+      const H = hostsOf(s.ore), tot = H.reduce((a, x) => a + x.chance, 0);
+      if (!H.length) continue;
+      let r = Math.random() * tot;
+      s.host = (H.find((x) => (r -= x.chance) < 0) || H[0]).id;
+      changed = true;
+    }
+    return changed;
+  }
   const sellerTxt = (s) => (LINE[s.line] ? `${LINE[s.line].s.name} · ${LINE[s.line].l.name}` : "");
   const qualTxt = (p) => (MIN[p.mineral] && MIN[p.mineral].qualityEnabled && QUAL[p.quality] ? QUAL[p.quality].name : "");
   // quality leads the name ("Crude Rutile 17 g"); minerals without quality tiers show the mineral alone
@@ -1012,7 +1028,7 @@
   const row = (attr, name, sub, val, cls) => `<li class="row" ${attr} style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${name}</div>${sub}</div><div class="val ${cls || ""}">${val}</div></li>`;
   const pieceFate = (p, cr) => (p.state === "sold" && p.sale ? `sold ${n0(num(p.sale.price))}, day ${p.sale.day}` : p.state === "jewel" ? `in jewellery, ${n0(cr[p.id] || 0)}` : p.state === "broken" ? "broken" : "in stock");
   // one stone row (day list and inventory): source, each piece with its fate, the stone's net
-  const stoneRow = (s, cr, withDay) => { const B = book(s, cr); return row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${withDay ? `day ${s.day} · ` : ""}${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>`
+  const stoneRow = (s, cr, withDay) => { const B = book(s, cr); return row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${withDay ? `day ${s.day} · ` : ""}${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>${stoneTag(s) ? `<div class="sub">${esc(stoneTag(s))}</div>` : ""}`
         + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ tap to add its pieces</div>`),
         `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">${s.pieces.length && !B.stockP.length ? (B.need > 0 ? "sold – net loss" : "sold – net profit") : "net so far"}</div>`); };
   function dayBody(d, cr, DC) {
@@ -1044,7 +1060,7 @@
   }
   let ledArm = false;
   function viewLedger() {
-    if (seedGifts()) persist();
+    if (seedGifts() | fillHosts()) persist();
     const L = st.led, cr = credits(), days = dayCount(), mv = dayMoves(), N = F.dayNet(mv, 0), byDay = by(N.rows, "day");
     const earned = N.rows.reduce((a, r) => a + r.sold, 0), spent = N.rows.reduce((a, r) => a + r.paid, 0), du = F.dues(D.calc, licAt(days), gameDiff());
     const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null, start = F.startMoney(D.calc, gameDiff()), moved = (day) => reserveAt(day) - D.reserve.start, cash = start + N.total - moved(days);
@@ -1160,7 +1176,7 @@
   /* purchase form (LED-1): new from "Log a purchase" / "Log this purchase", or editing a stone's purchase */
   function buyLayer(init, editId) {
     const d0 = init.day || dayCount();
-    const f = Object.assign({ day: d0, seller: "", line: "", ore: "", licence: licAt(d0), diff: gameDiff(), paid: "" }, init);
+    const f = Object.assign({ day: d0, seller: "", line: "", ore: "", licence: licAt(d0), diff: gameDiff(), paid: "", weight: "", host: "" }, init);
     const fix = () => {
       if (f.line && LINE[f.line]) f.seller = LINE[f.line].s.id;
       if (!SELL[f.seller]) f.seller = D.sellers[0].id;
@@ -1169,6 +1185,8 @@
       if (!lines.some((l) => l.id === f.line)) f.line = (lines.filter((l) => (l.licence || 1) <= f.licence).pop() || lines[0]).id;
       const ores = LINE[f.line].l.ores.filter((x) => ORE[x.ore]);
       if (!ores.some((x) => x.ore === f.ore)) f.ore = ores[0].ore;
+      const H = hostsOf(f.ore);
+      if (!H.some((x) => x.id === f.host)) f.host = H.length ? H[0].id : "";
     };
     const exTxt = () => {
       const E = buyExpect(f);
@@ -1186,6 +1204,8 @@
         + (ores.length > 1 ? `<div class="ctl"><label>Stone<select data-bf="ore">${opt(ores.map((x) => [x.ore, ORE[x.ore].name]), f.ore)}</select></label></div>` : `<p class="small"><b>${esc(ORE[f.ore].name)}</b></p>`)
         + `<div class="ctl"><label>Licence<select data-bf="licence">${opt(LIC_OPTS(), f.licence)}</select></label><label>Difficulty<select data-bf="diff">${opt(DIFF.order.map((k) => [k, k]), f.diff)}</select></label></div>`
         + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-bf="day"></label><label>Price paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.paid)}" data-bf="paid" id="bf-paid"></label></div>`
+        + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.weight)}" data-bf="weight"></label>`
+        + (hostsOf(f.ore).length ? `<label>Host rock<select data-bf="host">${opt(hostsOf(f.ore).map((x) => [x.id, MIN[x.id].name]), f.host)}</select></label>` : "") + `</div>`
         + `<div id="bf-ex">${exTxt()}</div>`
         + `<div class="ctl"><button class="btn" data-bact="save">${editId ? "Save the purchase" : "Log the purchase"}</button>${editId ? `<button class="btn" data-bact="del">${layer.arm ? "Tap again to delete the stone" : "Delete the stone"}</button>` : ""}</div>`;
     };
@@ -1193,11 +1213,11 @@
       if (!editId && !layer.focused) { layer.focused = true; const p = $("#bf-paid", el); if (p) p.focus(); }
       el.addEventListener("input", (e) => {
         const k = e.target.dataset.bf;
-        if (k === "paid" || k === "day") { f[k] = e.target.value; $("#bf-ex", el).innerHTML = exTxt(); }
+        if (k === "paid" || k === "day" || k === "weight") { f[k] = e.target.value; $("#bf-ex", el).innerHTML = exTxt(); }
       });
       el.addEventListener("change", (e) => {
         const k = e.target.dataset.bf;
-        if (!k || k === "paid" || k === "day") return;
+        if (!k || k === "paid" || k === "day" || k === "weight") return;
         f[k] = k === "licence" ? +e.target.value : e.target.value;
         if (k === "line") f.linePicked = true;
         if (k === "seller" || (k === "licence" && !f.linePicked)) f.line = "";
@@ -1210,7 +1230,7 @@
           if (!layer.arm) { layer.arm = true; drawOv(true); return; }
           deleteStone(editId); persist(); closeAll(); return;
         }
-        const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), seller: f.seller, line: f.line, ore: f.ore, licence: +f.licence, diff: f.diff, paid: Math.round(num(f.paid)) };
+        const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), seller: f.seller, line: f.line, ore: f.ore, licence: +f.licence, diff: f.diff, paid: Math.round(num(f.paid)), weight: Math.round(num(f.weight)) || "", host: f.host };
         if (editId) { Object.assign(stoneOfLed(editId), rec); persist(); closeOv(); return; }
         const s = Object.assign({ id: uid() }, rec, { pieces: [] }); // D-047: pieces are added as they come out
         st.led.stones.push(s); persist();
@@ -1252,6 +1272,7 @@
         : s.start ? `<div class="win"><div class="title">Starting stock</div><p class="small">Given free at the start of the game; every game holds the same pieces.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
         : `<div class="win"><div class="title">The purchase</div><table class="kv"><tr><td>Day</td><td class="n">${s.day}</td></tr><tr><td>From</td><td class="n">${esc(sellerTxt(s))}</td></tr>`
         + `<tr><td>Licence</td><td class="n">${esc(licShort(s.licence))} · ${esc(s.diff)}</td></tr>`
+        + (stoneTag(s) ? `<tr><td>Stone</td><td class="n">${esc(stoneTag(s))}</td></tr>` : "")
         + `<tr><td>Paid</td><td class="n">${n0(num(s.paid))}${E && E.avg != null ? `<div class="small dim">expected ${n0(E.avg)} (${n0(E.min)}–${n0(E.max)})</div>` : ""}</td></tr></table>`
         + `<p><button class="btn" data-pact="edit">Edit the purchase</button></p></div>`;
       h += `<div class="win"><div class="title">Pieces</div>`;
@@ -1259,7 +1280,7 @@
         const m = MIN[p.mineral];
         if (p.state === "stock") {
           h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral)}</select></label></div>`
-            + `<div class="ctl"><label>Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
+            + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
             + (m && m.qualityEnabled ? `<label>Quality<select data-pf="quality" data-pid="${esc(p.id)}">${opt(C.qualities.map((q) => [q.id, q.name]), p.quality)}</select></label>` : "")
             + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label></div>`
             + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>`
