@@ -1221,6 +1221,12 @@
       + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
       + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? ` <span class="small dim">dues ${n0(du.fee)}</span>` : ""}</td></tr>`
       + (next ? `<tr><td>Next dues</td><td class="n">${n0(next.fee)} <span class="small dim">day ${next.day}</span></td></tr>` : "") + `</table>`);
+    // LED-42: the stock's floor if everything held, on display included, went to the Ore Buyer today
+    const OB = oreBuyerFloor(), pcs = (n) => `${n} piece${n === 1 ? "" : "s"}`;
+    h += fold("!led:floor", "win lw", `<div class="title">Ore Buyer floor</div><span class="small dim fsum">${n0(OB.total)}</span>`, `<table class="kv"><tr><td>In stock</td><td class="n">${n0(OB.stock)} <span class="small dim">${pcs(OB.nStock)}</span></td></tr>`
+      + `<tr><td>On display</td><td class="n">${n0(OB.disp)} <span class="small dim">${pcs(OB.nDisp)}</span></td></tr>`
+      + `<tr><td>Total</td><td class="n">${n0(OB.total)}</td></tr><tr><td>Money now + floor</td><td class="n">${n0(held + OB.total)}</td></tr></table>`
+      + (OB.cut || OB.whole ? `<p class="small dim">Not counted: ${[OB.cut ? `${OB.cut} cut gem${OB.cut > 1 ? "s" : ""} on display (he buys rough ore only)` : "", OB.whole ? `${OB.whole} unchiselled stone${OB.whole > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")}.</p>` : ""));
     // LED-38: Shop Allure from the displayed pieces; its level adds guests and a sale bonus, and licences from 3 ask an Allure to register
     const al = allureAt(days), AL = allureLevel(al), ALn = D.attraction.levels.find((l) => l.need > al), nextLic = LIC[licAt(days) + 1], needLic = nextLic && D.attraction.licence[nextLic.level];
     h += fold("!led:allure", "win lw", `<div class="title">Shop Allure</div><span class="small dim fsum">${n0(al)} · level ${AL.level}</span>`, `<table class="kv"><tr><td>On display</td><td class="n">${n0(al)}<div class="small dim">level ${AL.level}${AL.guests ? ` · +${AL.guests} guest${AL.guests > 1 ? "s" : ""} a day` : ""}${AL.sellBonus ? ` · +${pct(AL.sellBonus)} sale price` : ""}</div></td></tr>`
@@ -1228,12 +1234,6 @@
       + (needLic ? `<tr><td>${licBadge(nextLic.level)} asks</td><td class="n ${al < needLic ? "warn" : "ok"}">${n0(needLic)}${al < needLic ? ` <span class="small dim">${n0(needLic - al)} more</span>` : ""}</td></tr>` : "") + `</table>`
       + (shown().length ? `<ul class="rows">${shown().map(({ s, p }) => row(`data-ledstone="${esc(s.id)}"`, pieceTag(p), `<div class="sub">${(p.disp || {}).form === "cut" ? "cut" : "rough"} · from ${esc(stoneName(s))} · since day ${(p.disp || {}).day || 1}</div>`, n0(pieceAllure(p)))).join("")}</ul>`
         : `<p class="small dim">Nothing on display. Put a piece on display from its stone.</p>`));
-    // LED-42: the stock's floor if everything held, on display included, went to the Ore Buyer today
-    const OB = oreBuyerFloor(), pcs = (n) => `${n} piece${n === 1 ? "" : "s"}`;
-    h += fold("!led:floor", "win lw", `<div class="title">Ore Buyer floor</div><span class="small dim fsum">${n0(OB.total)}</span>`, `<table class="kv"><tr><td>In stock</td><td class="n">${n0(OB.stock)} <span class="small dim">${pcs(OB.nStock)}</span></td></tr>`
-      + `<tr><td>On display</td><td class="n">${n0(OB.disp)} <span class="small dim">${pcs(OB.nDisp)}</span></td></tr>`
-      + `<tr><td>Total</td><td class="n">${n0(OB.total)}</td></tr><tr><td>Money now + floor</td><td class="n">${n0(held + OB.total)}</td></tr></table>`
-      + (OB.cut || OB.whole ? `<p class="small dim">Not counted: ${[OB.cut ? `${OB.cut} cut gem${OB.cut > 1 ? "s" : ""} on display (he buys rough ore only)` : "", OB.whole ? `${OB.whole} unchiselled stone${OB.whole > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")}.</p>` : ""));
     h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage stock</button><button class="btn" data-led="trends">View trends</button></div>`;
     let run = 0;
     const tot = {};
