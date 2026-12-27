@@ -373,6 +373,7 @@
       h += `<div class="win"><div class="title">Gems inside</div><table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div>${bar(g.chance, gmax)}</td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${g.avgPiece ? n0(gv(g)) + bar(gv(g), vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">None</td></tr>`}</table>`
        
         + `<h3>Host rock</h3><table class="kv"><tr><th>Rock</th><th class="n">Hardness</th><th class="n">Toughness</th><th class="n">Chance</th></tr>${hosts.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div></td><td class="n">${MIN[g.id] ? band(MIN[g.id], MIN[g.id].hardness) : "–"}</td><td class="n">${MIN[g.id] ? band(MIN[g.id], MIN[g.id].toughness) : "–"}</td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table></div>`;
+      h += avoidBlock(o, hosts);
       h += `<div class="win"><div class="title">Sold by</div><table class="kv">${o.soldBy.map((s) => `<tr class="${licOn(s.licence) ? "" : "dim"}"><td><a class="link" href="#/s/${encodeURIComponent(s.merchant)}" data-open="s:${esc(s.merchant)}">${esc(s.merchantName)}</a> <span class="dim small">${esc(s.lineName)}</span><div class="small dim">${pct(s.share)} of line</div></td><td class="n">${perG(o, s)}</td><td class="n">${licBadge(s.licence)}</td></tr>`).join("")}`
         + o.auction.map((a) => `<tr class="${aucOn(a) ? "" : "dim"}"><td>Auction <span class="dim small">${esc(a.hall)}</span>${a.special ? `<div class="small dim">${aucTxt(a)}</div>` : ""}</td><td></td><td class="n">${licBadge(a.min)}${a.max != null && a.max !== a.min ? `–${licBadge(a.max)}` : ""}</td></tr>`).join("") + `</table>`
         + `</div>`;
@@ -381,6 +382,25 @@
       return h;
     };
     return { title: esc(o.name), render };
+  }
+  /* gem-in-host combinations to avoid (extract build_extraction.avoid_pair): one row per gem and rating, the rocks it
+     should not come in, and the ore's other rocks it frees well from */
+  const AVOID = { cannot: "Cannot free it", breaks: "Gem breaks", slow: "Slow to free" };
+  function avoidBlock(o, hosts) {
+    if (!o.avoid || !o.avoid.length) return "";
+    const rows = {};
+    for (const a of o.avoid) {
+      const k = [a.target, a.level, a.why, a.slow ? 1 : 0].join("|");
+      (rows[k] = rows[k] || { a, rocks: [] }).rocks.push(a.waste);
+    }
+    const tr = Object.values(rows).map(({ a, rocks }) => {
+      const bad = new Set(o.avoid.filter((b) => b.target === a.target).map((b) => b.waste));
+      const fine = hosts.filter((g) => !bad.has(g.id));
+      return `<tr><td>${mlink(a.target)}${fine.length ? `<div class="small dim">Fine in ${fine.map((g) => mlink(g.id)).join(", ")}</div>` : ""}</td>`
+        + `<td class="small">${rocks.map(mlink).join(", ")}</td>`
+        + `<td class="n ${a.level === "high" ? "bad" : "warn"}">${a.level === "high" ? "High" : "Medium"}<div class="small dim">${AVOID[a.why]}${a.slow ? ", slow" : ""}</div></td></tr>`;
+    }).join("");
+    return `<div class="win"><div class="title">Combinations to avoid</div><table class="kv"><tr><th>Gem</th><th>In rock</th><th class="n">Avoid</th></tr>${tr}</table></div>`;
   }
   /* merchant price per g (01 § Buying an ore): cost per voxel x abundance scale x the entry's random cost factor */
   function perG(o, s) {
