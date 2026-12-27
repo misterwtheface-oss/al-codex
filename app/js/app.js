@@ -396,7 +396,6 @@
       const vmax = Math.max(0, ...gems.map(gv));
       h += `<div class="win"><div class="title">Gems inside</div><table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div>${bar(g.chance, gmax)}</td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${g.avgPiece ? n0(gv(g)) + bar(gv(g), vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">None</td></tr>`}</table>`
        
-        + decoyRows(o)
         + `<h3>Host rock</h3><table class="kv"><tr><th>Rock</th><th class="n">Hardness</th><th class="n">Toughness</th><th class="n">Chance</th></tr>${hosts.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div></td><td class="n">${MIN[g.id] ? band(MIN[g.id], MIN[g.id].hardness) : "–"}</td><td class="n">${MIN[g.id] ? band(MIN[g.id], MIN[g.id].toughness) : "–"}</td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table></div>`;
       h += avoidBlock(o, hosts);
       h += `<div class="win"><div class="title">Sold by</div><table class="kv">${o.soldBy.map((s) => `<tr class="${licOn(s.licence) ? "" : "dim"}"><td><a class="link" href="#/s/${encodeURIComponent(s.merchant)}" data-open="s:${esc(s.merchant)}">${esc(s.merchantName)}</a> <span class="dim small">${esc(s.lineName)}</span><div class="small dim">${pct(s.share)} of line</div></td><td class="n">${perG(o, s)}</td><td class="n">${licBadge(s.licence)}</td></tr>`).join("")}`
@@ -408,29 +407,24 @@
     };
     return { title: esc(o.name), render };
   }
-  /* bait stones (BUY-17, extract build_codex BAIT): a `_伪装` stone shares its twin's game name, seller line and price per g
-     but holds cullet (decoy glass, worth 0) in the gem spot; odds = its share of that name in the line; the Torch tells
-     them apart only where a cullet's glow is no real gem's glow */
-  const baitPair = (o) => (o.bait ? { b: o, t: ORE[o.bait.twin] } : o.baitTwin && ORE[o.baitTwin] ? { b: ORE[o.baitTwin], t: o } : null);
-  const lineOdds = (b, lineId) => (b.bait.lines.find((x) => x.line === lineId) || {}).odds;
-  function decoyRows(o) {
-    const ds = o.minerals.filter((x) => x.layer === "decoy");
-    return ds.length ? `<h3>Decoy glass</h3><table class="kv"><tr><th>Glass</th><th class="n">Worth</th><th class="n">Chance</th></tr>${ds.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div></td><td class="n bad">0</td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table>` : "";
-  }
+  /* bait copies (BUY-17, D-071, extract build_codex BAIT): some sellers also offer a `_伪装` copy of a stone under its game
+     name and price per g, holding cullet (decoy glass, worth 0) and sometimes cheaper gems in the gem spot. The extract folds
+     the copy into the real stone (o.bait); odds = the copy's share of that name in the line; the Torch tells them apart
+     only where a cullet's glow is no real gem's glow */
+  const lineOdds = (o, lineId) => (o.bait ? (o.bait.lines.find((x) => x.line === lineId) || {}).odds : null);
   function baitBlock(o) {
-    const P = baitPair(o);
-    if (!P || !P.t) return "";
-    const { b, t } = P, names = (ids) => ids.map(mname).join(", ");
-    const other = b.minerals.filter((x) => x.layer === "gem").map((x) => x.id);
-    const glass = names(b.bait.tells.map((x) => x.decoy)), gems = names(t.minerals.filter((x) => x.layer === "gem").sort((x, y) => y.chance - x.chance).slice(0, 4).map((x) => x.id));
-    const odds = b.bait.lines.map((x) => { const sl = b.soldBy.find((y) => y.line === x.line) || {}; return `<tr><td>${esc(sl.merchantName || x.merchant)} <span class="dim small">${esc(sl.lineName || "")}</span></td><td class="n bad">${pct(x.odds)}</td></tr>`; }).join("");
-    const realGlow = [...new Set(t.minerals.filter((x) => x.layer === "gem" && MIN[x.id] && MIN[x.id].torchVisible).map((x) => MIN[x.id].shade))].join(", ");
-    const tells = b.bait.tells.map((x) => `<tr><td>${mlink(x.decoy)}<div class="small">${torchTxt(x.decoy)}</div></td><td class="n ${x.sameShade.length ? "warn" : "bad"}">${x.sameShade.length ? `Can't tell<div class="small dim">${esc(names(x.sameShade))} glow${x.sameShade.length > 1 ? "" : "s"} the same</div>` : `Bait<div class="small dim">real gems glow ${esc(realGlow)}</div>`}</td></tr>`).join("");
-    const intro = o.bait
-      ? `<p>Sold as ${olink(t.id)}: the same name at the counter and the same price per g. Its gem spot holds <b>${esc(glass)}</b> (worth 0)${other.length ? ` and other gems (${esc(names(other))})` : ""} instead of ${esc(gems)}.</p>`
-      : `<p>The same seller also offers ${olink(b.id)} under this stone's name and price: it holds <b>${esc(glass)}</b> (worth 0) instead of these gems.</p>`;
-    return `<div class="win"><div class="title">${o.bait ? "Bait stone" : "Watch for a bait copy"}</div>${intro}`
+    const b = o.bait;
+    if (!b) return "";
+    const names = (ids) => ids.map(mname).join(", ");
+    const gems = names(o.minerals.filter((x) => x.layer === "gem").sort((x, y) => y.chance - x.chance).slice(0, 4).map((x) => x.id));
+    const odds = b.lines.map((x) => { const sl = o.soldBy.find((y) => y.line === x.line) || {}; return `<tr><td>${esc(sl.merchantName || x.merchant)} <span class="dim small">${esc(sl.lineName || "")}</span></td><td class="n bad">${pct(x.odds)}</td></tr>`; }).join("");
+    const holds = b.minerals.slice().sort((x, y) => (x.layer === y.layer ? y.chance - x.chance : x.layer === "decoy" ? -1 : 1))
+      .map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div></td><td class="n${g.layer === "decoy" ? " bad" : ""}">${g.layer === "decoy" ? "0" : "Gem"}</td><td class="n">${pct(g.chance)}</td></tr>`).join("");
+    const realGlow = [...new Set(o.minerals.filter((x) => x.layer === "gem" && MIN[x.id] && MIN[x.id].torchVisible).map((x) => MIN[x.id].shade))].join(", ");
+    const tells = b.tells.map((x) => `<tr><td>${mlink(x.decoy)}<div class="small">${torchTxt(x.decoy)}</div></td><td class="n ${x.sameShade.length ? "warn" : "bad"}">${x.sameShade.length ? `Can't tell<div class="small dim">${esc(names(x.sameShade))} glow${x.sameShade.length > 1 ? "" : "s"} the same</div>` : `Bait<div class="small dim">real gems glow ${esc(realGlow)}</div>`}</td></tr>`).join("");
+    return `<div class="win"><div class="title">Watch for a bait copy</div><p>This seller also sells a bait copy under this stone's name and price per g: its gem spot holds <b>cullet</b> (worth 0) instead of ${esc(gems)}. When cullet comes out, add it as a piece and the stone counts as a bait.</p>`
       + `<table class="kv"><tr><th>Chance a stone of this name is the bait</th><th class="n"></th></tr>${odds}</table>`
+      + `<h3>The bait copy holds</h3><table class="kv"><tr><th>Mineral</th><th class="n">Worth</th><th class="n">Chance</th></tr>${holds}</table>`
       + `<h3>Torch check</h3><table class="kv"><tr><th>A glow of</th><th class="n">Means</th></tr>${tells}</table></div>`;
   }
   /* gem-in-host combinations to avoid (extract build_extraction.avoid_pair): one row per gem and rating, the rocks it
@@ -478,8 +472,8 @@
     const cost = a && a.costAvg != null ? `${n0(a.costAvg)} <span class="dim">(${n0(a.costMin)}–${n0(a.costMax)})</span>` : "–";
     const profit = a && a.valueAvg && a.costAvg != null ? a.valueAvg - a.costAvg : null;
     const val = a && a.valueAvg ? `${n0(a.valueAvg)}${profit != null ? ` <span class="${profit < 0 ? "bad" : "dim"}">(${profit < 0 ? "−" : ""}${n0(Math.abs(profit))} / ${profit < 0 ? "−" : ""}${pct(Math.abs(profit) / a.valueAvg)})</span>` : ""}` : "–";
-    const P = baitPair(o), bo = P && P.t ? lineOdds(P.b, l.id) : null;
-    const btag = bo == null || o.bait ? "" : `<div class="small warn">${pct(bo)} of stones by this name here are a bait copy</div>`;
+    const bo = lineOdds(o, l.id);
+    const btag = bo == null ? "" : `<div class="small warn">${pct(bo)} of stones by this name here are a bait copy</div>`;
     const cat = new Set(l.catalogue || []);   // BUY-18: gems on the seller's Mineral Catalogue are marked
     return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}${btag}</div>`
       + `<table class="kv"><tr><td>Purchase price</td><td class="n">${cost}</td></tr><tr><td>Contents value</td><td class="n">${val}</td></tr></table>`
@@ -511,8 +505,17 @@
     if (!e) return null;
     return { title: esc(e.name), render: () => {
       const gs = byReach(e), gmax = Math.max(0, ...gs.map((g) => Math.max(0, reachGain(e, g))));
+      /* a weaker base per gram that still comes in pieces up to the faceting table's cap: its place among the group at the
+         largest piece every gem can reach with all licences open (extract reach[last licence]) */
+      const L9 = D.licences.length, cap = D.calc.gem.MaxFacetVoxelNum, sgn = e.lowerBetter ? -1 : 1;
+      const capNote = (g) => {
+        const r9 = reachOf(g, L9), base = 1 + e.gems.filter((x) => sgn * F.delta(e.op, x.value) > sgn * F.delta(e.op, g.value)).length;
+        if (!r9 || r9[0] < cap || base === 1) return "";
+        const at = 1 + e.gems.filter((x) => reachGain(e, x, L9) > reachGain(e, g, L9)).length;
+        return `<div class="small ok">Lower base (#${base}), reaches the ${cap} g cap: #${at} of ${e.gems.length} at max size</div>`;
+      };
       return `<div class="win"><div class="title">Gems ranked by strength reached</div><table class="kv"><tr><th>Gem</th><th class="n">Base</th><th class="n">At best</th><th class="n">From</th></tr>`
-        + gs.map((g) => { const r = reachOf(g); return `<tr class="${r ? "" : "dim"}"><td>${mlink(g.id)}${g.beneficial ? "" : ` <span class="bad small">drawback</span>`}${r ? `<div class="small dim">up to ${r[0]} g</div>` : ""}${bar(Math.max(0, reachGain(e, g)), gmax)}</td><td class="n">${fmtEff(e.op, g.value)}</td><td class="n">${r ? fmtEff(e.op, r[1]) : "–"}</td><td class="n">${licBadge(g.firstLicence)}</td></tr>`; }).join("")
+        + gs.map((g) => { const r = reachOf(g); return `<tr class="${r ? "" : "dim"}"><td>${mlink(g.id)}${g.beneficial ? "" : ` <span class="bad small">drawback</span>`}${r ? `<div class="small dim">up to ${r[0]} g</div>` : ""}${capNote(g)}${bar(Math.max(0, reachGain(e, g)), gmax)}</td><td class="n">${fmtEff(e.op, g.value)}</td><td class="n">${r ? fmtEff(e.op, r[1]) : "–"}</td><td class="n">${licBadge(g.firstLicence)}</td></tr>`; }).join("")
         + `</table></div>`;
     } };
   }
@@ -999,7 +1002,7 @@
   /* a piece's expected sale (LED-4): rough = pieceRough (REV-1, the one rough-value function), cut = gem price with the Faceting tab's cut, score and weight kept */
   function pieceExp(p) {
     const m = MIN[p.mineral], q = QUAL[p.quality] || QUAL.Common;
-    if (!m || p.state === "broken") return { raw: 0, cut: 0 };
+    if (!m || p.state === "broken" || p.state === "scrap") return { raw: 0, cut: 0 };
     const qe = m.qualityEnabled, w = num(p.weight);
     const stone = { weight: w, price: m.price, purity: 1, damage: Math.min(1, num(p.dmg) / 100), trade: qe ? q.trade : 1, power: qe ? q.power : 1, quickened: p.quick ? 1 : 0 };
     const k = C.gem, ct = CUT[st.fc.cut] || CUT[REF.cut], keep = Math.min(1, num(st.fc.keep) / 100);
@@ -1060,12 +1063,15 @@
   }
   /* a stone is finished (LED-34, D-063) when nothing in it is left to sell: no piece in stock, and either pieces logged or a
      stone that holds nothing sellable (a cullet-only bait, a metal-only stone; metal stones that can hold gems stay open) */
+  // cullet (decoy glass, worth 0) logged as a piece is scrap: never in stock, and it marks the stone as a bait copy (D-071)
+  const isCullet = (id) => !!MIN[id] && MIN[id].role === "decoy";
+  const isBait = (s) => s.pieces.some((p) => p.state === "scrap");
   const sellableIn = (s) => { const o = !s.start && !s.gift && ORE[s.ore]; return !o || o.minerals.some((x) => x.layer === "gem" && MIN[x.id] && gemLike(MIN[x.id])); };
   const stoneOpen = (s) => s.pieces.some((p) => p.state === "stock") || (!s.pieces.length && sellableIn(s));
   // how a finished stone ended: "sold" only when a piece was sold or set in jewellery; otherwise why nothing was
   function outcomeTxt(s, B) {
     if (stoneOpen(s)) return "net so far";
-    const why = s.pieces.some((p) => p.state === "sold" || p.state === "jewel") ? "sold" : s.pieces.some((p) => p.state === "display") ? "on display" : ORE[s.ore] && ORE[s.ore].bait ? "bait" : !sellableIn(s) ? "no gems" : "nothing sold";
+    const why = isBait(s) ? "bait" : s.pieces.some((p) => p.state === "sold" || p.state === "jewel") ? "sold" : s.pieces.some((p) => p.state === "display") ? "on display" : !sellableIn(s) ? "no gems" : "nothing sold";
     return `${why} – net ${B.need > 0 ? "loss" : "profit"}`;
   }
   function verdictTxt(B) {
@@ -1079,6 +1085,22 @@
   const hostsOf = (ore) => (ORE[ore] ? ORE[ore].minerals.filter((x) => x.layer === "host" && MIN[x.id]).sort((a, b) => b.chance - a.chance) : []);
   const stoneTag = (s) => [s.host && MIN[s.host] ? MIN[s.host].name : "", num(s.weight) ? n0(num(s.weight)) + " g" : ""].filter(Boolean).join(" · ");
   // a bought stone logged before LED-32 gets a host rock drawn from its stone's host rocks by chance (the rock decides nothing)
+  // a stone logged as the old separate bait stone (before D-071) becomes its real stone with a cullet piece; a cullet piece
+  // logged as an ordinary piece becomes scrap
+  const BAIT_OF = Object.fromEntries(D.ores.filter((o) => o.bait).map((o) => [o.bait.id, o]));
+  function foldBait() {
+    let changed = false;
+    for (const s of st.led.stones) {
+      for (const p of s.pieces) if (isCullet(p.mineral) && p.state !== "scrap") { p.state = "scrap"; changed = true; }
+      const o = BAIT_OF[s.ore];
+      if (!o) continue;
+      s.ore = o.id;
+      if (!isBait(s)) s.pieces.push({ id: uid(), mineral: o.bait.minerals.find((g) => g.layer === "decoy").id, weight: "", quality: "Common", dmg: 0, state: "scrap" });
+      changed = true;
+    }
+    if (st.led.lastBuy && BAIT_OF[st.led.lastBuy.ore]) { st.led.lastBuy.ore = BAIT_OF[st.led.lastBuy.ore].id; changed = true; }
+    return changed;
+  }
   function fillHosts() {
     let changed = false;
     for (const s of st.led.stones) {
@@ -1094,8 +1116,8 @@
   const sellerTxt = (s) => (LINE[s.line] ? `${LINE[s.line].s.name} · ${LINE[s.line].l.name}` : "");
   const qualTxt = (p) => (MIN[p.mineral] && MIN[p.mineral].qualityEnabled && QUAL[p.quality] ? QUAL[p.quality].name : "");
   // quality leads the name ("Crude Rutile 17 g"); minerals without quality tiers show the mineral alone
-  const gemName = (p) => (p.quick ? "Quickened " : "") + (qualTxt(p) ? qualTxt(p) + " " : "") + mname(p.mineral);
-  const pieceName = (p) => `${gemName(p)} ${n0(num(p.weight))} g`;
+  const gemName = (p) => (p.quick ? "Quickened " : "") + (qualTxt(p) && p.state !== "scrap" ? qualTxt(p) + " " : "") + mname(p.mineral);
+  const pieceName = (p) => `${gemName(p)}${num(p.weight) || p.state !== "scrap" ? ` ${n0(num(p.weight))} g` : ""}`;
   const pieceTag = (p) => (MIN[p.mineral] ? gi(MIN[p.mineral], "in") : "") + esc(pieceName(p));
 
   /* calendar (LED-12): one fold per game day holding everything logged on it; money shown is actual, never projected */
@@ -1172,7 +1194,7 @@
       .concat(duesCal().bills.filter((b) => b.day <= dayCount()).map((b) => ({ day: b.day, paid: b.fee, dues: b.fee })));
   }
   const row = (attr, name, sub, val, cls) => `<li class="row" ${attr} style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${name}</div>${sub}</div><div class="val ${cls || ""}">${val}</div></li>`;
-  const pieceFate = (p, cr) => (p.state === "sold" && p.sale ? `sold ${n0(num(p.sale.price))}, day ${p.sale.day}` : p.state === "jewel" ? `in jewellery, ${n0(cr[p.id] || 0)}` : p.state === "broken" ? "broken" : p.state === "display" ? `on display, Allure ${pieceAllure(p)}` : "in stock");
+  const pieceFate = (p, cr) => (p.state === "sold" && p.sale ? `sold ${n0(num(p.sale.price))}, day ${p.sale.day}` : p.state === "jewel" ? `in jewellery, ${n0(cr[p.id] || 0)}` : p.state === "broken" ? "broken" : p.state === "scrap" ? "cullet, worth 0" : p.state === "display" ? `on display, Allure ${pieceAllure(p)}` : "in stock");
   // one stone row (day list and inventory): source, each piece with its fate, the stone's net
   const stoneRow = (s, cr, withDay) => { const B = book(s, cr); return row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${withDay ? `day ${s.day} · ` : ""}${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>${stoneTag(s) ? `<div class="sub">${esc(stoneTag(s))}</div>` : ""}`
         + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ ${sellableIn(s) ? "tap to add its pieces" : "nothing in it sells"}</div>`),
@@ -1206,7 +1228,7 @@
   }
   let ledArm = false;
   function viewLedger() {
-    if (seedGifts() | fillHosts()) persist();
+    if (seedGifts() | foldBait() | fillHosts()) persist();
     const L = st.led, cr = credits(), days = dayCount(), mv = dayMoves(), N = F.dayNet(mv, 0), byDay = by(N.rows, "day");
     const earned = N.rows.reduce((a, r) => a + r.sold, 0), spent = N.rows.reduce((a, r) => a + r.paid, 0), du = F.dues(D.calc, licAt(days), gameDiff());
     const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null, start = F.startMoney(D.calc, gameDiff()), moved = (day) => reserveAt(day) - D.reserve.start, cash = start + N.total - moved(days);
@@ -1533,9 +1555,10 @@
   function stoneLayer(id) {
     const layer = { get title() { const s = stoneOfLed(id); return s ? esc(stoneName(s)) : "Stone"; } };
     const mOpts = (s, cur) => {
-      const inStone = new Set(s.start ? START.minerals : s.gift && GSTONE[s.gift] ? GSTONE[s.gift].pieces.map((p) => p.mineral) : (ORE[s.ore] ? ORE[s.ore].minerals : []).map((g) => g.id));
-      // pieces are gems and sold-as-ore stones only: waste rock, decoys and metals are never kept (a saved one stays listed)
-      const keep = (m) => gemLike(m) || m.id === cur;
+      const inStone = new Set(s.start ? START.minerals : s.gift && GSTONE[s.gift] ? GSTONE[s.gift].pieces.map((p) => p.mineral) : (ORE[s.ore] ? ORE[s.ore].minerals.concat(ORE[s.ore].bait ? ORE[s.ore].bait.minerals : []) : []).map((g) => g.id));
+      // pieces are gems and sold-as-ore stones, plus cullet from a bait copy (it marks the stone as the bait); waste rock and
+      // metals are never kept (a saved one stays listed)
+      const keep = (m) => gemLike(m) || (isCullet(m.id) && inStone.has(m.id)) || m.id === cur;
       const a = D.minerals.filter((m) => inStone.has(m.id) && keep(m)), b = D.minerals.filter((m) => !inStone.has(m.id) && m.price > 0 && keep(m)).sort((x, y) => x.name.localeCompare(y.name));
       const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
       return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
@@ -1550,7 +1573,7 @@
         h += `<h3>Projection</h3><table class="kv"><tr><th>Unsold</th><th class="n">Projected</th>${B.need > 0 ? `<th class="n">Must fetch</th>` : ""}</tr>`
           + B.stockP.map((p, i) => { const e = B.exp[i]; return `<tr><td>${pieceTag(p)}</td><td class="n">${e.raw ? `${n0(B.best[i])}${e.com ? `<div class="small dim">commission ~${n0(e.com)}</div>` : ""}` : "–"}</td>${B.need > 0 ? `<td class="n ${B.least[i] > B.best[i] ? "bad" : ""}">${n0(B.least[i])}</td>` : ""}</tr>`; }).join("")
           + `</table><p class="small">${verdictTxt(B)}${B.verdict === "profit" || B.verdict === "covered" ? ` · unsold projected ${n0(B.sum)} more` : ""}</p>`;
-      } else if (!stoneOpen(s)) h += `<p class="small">${esc(outcomeTxt(s, B)[0].toUpperCase() + outcomeTxt(s, B).slice(1))}${s.pieces.length ? "" : ORE[s.ore] && ORE[s.ore].bait ? ": a bait stone, its gem spot holds only cullet" : ": nothing in this stone sells"}.</p>`;
+      } else if (!stoneOpen(s)) h += `<p class="small">${esc(outcomeTxt(s, B)[0].toUpperCase() + outcomeTxt(s, B).slice(1))}${isBait(s) ? ": cullet came out, so it was the bait copy" : s.pieces.length ? "" : ": nothing in this stone sells"}.</p>`;
       else if (E) h += `<p class="small dim">Projected contents value at purchase ${n0(E.value)}.</p>`;
       return h;
     };
@@ -1579,6 +1602,11 @@
             + (m && gemLike(m) ? `<label class="lg"><input type="checkbox" data-pf="quick" data-pid="${esc(p.id)}"${p.quick ? " checked" : ""}> Quickened</label>` : "") + `</div>`
             + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>`
             + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button><button class="btn" data-pact="show" data-pid="${esc(p.id)}">Display</button><button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
+        } else if (p.state === "scrap") {
+          h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral)}</select></label>`
+            + `<label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label></div>`
+            + `<div class="small"><span class="bad">Cullet, worth 0</span> · this stone was the bait copy</div>`
+            + `<div class="ctl acts"><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (p.state === "display") {
           // LED-38: shown rough or cut (the cut's price feeds the Allure); off display puts it back in the sellable pool
           const e = pieceExp(Object.assign({}, p, { state: "stock" })), d = p.disp || {};
@@ -1613,7 +1641,9 @@
         const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
         if (p && t.dataset.df2) { p.disp = Object.assign({}, p.disp, { [t.dataset.df2]: t.dataset.df2 === "day" ? Math.max(1, Math.round(num(t.value)) || 1) : t.value }); persist(); drawOv(true); return; }
         if (!p || (t.tagName !== "SELECT" && t.type !== "checkbox")) return;
-        p[t.dataset.pf] = t.type === "checkbox" ? t.checked : t.value; persist(); drawOv(true);
+        p[t.dataset.pf] = t.type === "checkbox" ? t.checked : t.value;
+        if (t.dataset.pf === "mineral" && (isCullet(t.value) || p.state === "scrap")) p.state = isCullet(t.value) ? "scrap" : "stock";
+        persist(); drawOv(true);
       });
       el.addEventListener("click", (e) => {
         const b = e.target.closest("[data-pact]");
