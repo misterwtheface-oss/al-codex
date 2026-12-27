@@ -67,6 +67,9 @@
   }
 
   // 03_shop.md "Shop attraction and display cabinets": unit attraction = round(12 ln(1 + value/100)) (ln likely)
+  /* relic sold at the counter (07_relics_crusher.md § Selling relics): GetFinalPrice base = DefaultPrice (GetItemIntrinsicPrice
+     0476-0721), x OverallSell x RelicSell, Round (ubergraph 40217); the same for every relic buyer */
+  function relicSale(price, overallSell, relicSellAttr) { return Math.round(price * overallSell * relicSellAttr); }
   function allure(value) { return Math.floor(Math.min(Math.max(12 * Math.log(1 + Math.max(value, 0) / 100), 0), 2147483647) + 0.5); }
 
   /* Facet decision (PRC-6). c = AL.calc (constants from BP_ConfigSubsystem / jewelry config). */
@@ -358,7 +361,7 @@
     return { bonus, next: bonus < r.cap && k < t.length ? t[k] : null };
   }
 
-  const api = { breakEven, reserveBonus, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, itemPrice, gem, breakEvenKeep };
+  const api = { breakEven, relicSale, reserveBonus, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, itemPrice, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);

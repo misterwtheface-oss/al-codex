@@ -70,6 +70,8 @@
   // 03 "Sale price pipeline" step 4: selling x OverallSell x (ore OreSell | faceted gem FacetedGemSell)
   const oreSell = () => tv("OverallSell") * tv("OreSell");
   const gemSell = () => tv("OverallSell") * tv("FacetedGemSell");
+  // a relic at the counter (D-082, 07_relics_crusher.md § Selling relics): Round(DefaultPrice x OverallSell x RelicSell); null = cannot be sold
+  const relicSell = (R) => (R && R.sellable ? F.relicSale(R.price, tv("OverallSell"), tv("RelicSell")) : null);
   const licOn = (l) => l == null || l <= st.top;
   /* an auction lot pool only takes ores whose licence range holds your licence (03 "Auctions" Lots / Special lots) */
   const aucOn = (a) => a.min != null && a.min <= st.top && st.top <= (a.max != null ? a.max : 99);
@@ -941,12 +943,12 @@
   const pieceOf = (s, id) => s.pieces.find((x) => x.id === id);
   const allPieces = () => st.led.stones.flatMap((s) => s.pieces.map((p) => ({ s, p })));
   /* relics (LED-50): found in a stone and kept beside its pieces (s.relics: relic id, in stock / sold / on display in a
-     relic cabinet); a sale counts toward its stone. List price = the item's DefaultPrice, Allure 0 (D.relics) */
+     relic cabinet); a sale counts toward its stone. Only the relic buyers take them (D.relics.buyers), Allure 0 */
   const RELIC = Object.fromEntries(D.relics.items.map((r) => [r.id, r]));
   const relicsOf = (s) => s.relics || [];
   const allRelics = () => st.led.stones.flatMap((s) => relicsOf(s).map((r) => ({ s, r })));
-  const RELIC_BUYERS = D.relics.buyers.map((b) => [b.id, b.name]).concat([["Other", "Other buyer"]]);
-  const relicBuyerName = (k) => (RELIC_BUYERS.find((b) => b[0] === k) || [k, k])[1];
+  const RELIC_BUYERS = D.relics.buyers.map((b) => [b.id, b.name]);
+  const relicBuyerName = (k) => (RELIC_BUYERS.find((b) => b[0] === k) || [k, k === "Other" ? "Other buyer" : k])[1];
   const relicName = (r) => (RELIC[r.relic] ? RELIC[r.relic].name : "Unknown relic");
   const relicTag = (r) => `<i class="gi in" style="--m:url('${abs(D.ui.relic)}');--c:#d9b46a" aria-hidden="true"></i>${esc(relicName(r))}`;
   // the relics a stone can hold: the ore's own list, else its pool (the Archaeologist swaps two pools), with each one's share
@@ -1663,7 +1665,7 @@
       return (pool.length ? `<optgroup label="This stone's relics">${pool.map((x) => o(RELIC[x.id], x.share)).join("")}</optgroup>` : "")
         + `<optgroup label="${pool.length ? "Other relics" : "Relics"}">${rest.map((r) => o(r)).join("")}</optgroup>`;
     };
-    const relicInfo = (r) => { const R = RELIC[r.relic]; return R ? `<div class="small dim">${R.price != null ? `List price ${n0(R.price)}` : "No list price"}${R.effects.length ? ` · on display: ${esc(R.effects.join(", "))}` : ""}</div>` : ""; };
+    const relicInfo = (r) => { const R = RELIC[r.relic], v = relicSell(R); return R ? `<div class="small dim">${v != null ? `Sells for ${n0(v)}` : "Cannot be sold"}${R.effects.length ? ` · on display: ${esc(R.effects.join(", "))}` : ""}</div>` : ""; };
     const relicWin = (s) => {
       const rs = relicsOf(s);
       let h = `<div class="win"><div class="title">Relics</div>`;
@@ -1671,11 +1673,11 @@
         const rid = esc(r.id), sale = r.sale || {}, disp = r.disp || {};
         if (r.state === "stock") {
           h += `<div class="stone"><div class="ctl"><label>Relic<select data-rf="relic" data-rid="${rid}">${relicOpts(s, r.relic)}</select></label></div>${relicInfo(r)}`
-            + `<div class="ctl acts"><button class="btn" data-ract="sell" data-rid="${rid}">Sell</button><button class="btn" data-ract="show" data-rid="${rid}">Display</button><button class="btn" data-ract="del" data-rid="${rid}">${layer.arm === r.id ? "Confirm" : "Delete"}</button></div></div>`;
+            + `<div class="ctl acts">${relicSell(RELIC[r.relic]) != null ? `<button class="btn" data-ract="sell" data-rid="${rid}">Sell</button>` : ""}<button class="btn" data-ract="show" data-rid="${rid}">Display</button><button class="btn" data-ract="del" data-rid="${rid}">${layer.arm === r.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (r.state === "display") {
           h += `<div class="stone"><div class="stn">${relicTag(r)}</div><div class="small">In a relic cabinet since day ${disp.day || 1} · Allure 0</div>${relicInfo(r)}`
             + `<div class="ctl"><label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(disp.day || 1)}" data-rf="day" data-rid="${rid}"></label></div>`
-            + `<div class="ctl acts"><button class="btn" data-ract="unshow" data-rid="${rid}">Take down</button><button class="btn" data-ract="sell" data-rid="${rid}">Sell</button></div></div>`;
+            + `<div class="ctl acts"><button class="btn" data-ract="unshow" data-rid="${rid}">Take down</button>${relicSell(RELIC[r.relic]) != null ? `<button class="btn" data-ract="sell" data-rid="${rid}">Sell</button>` : ""}</div></div>`;
         } else {
           h += `<div class="stone"><div class="stn">${relicTag(r)}</div><div class="small">Sold for <b>${n0(num(sale.price))}</b> to ${esc(relicBuyerName(sale.buyer))}, day ${sale.day}</div>`
             + `<div class="ctl acts"><button class="btn" data-ract="sell" data-rid="${rid}">Edit sale</button></div></div>`;
@@ -1841,12 +1843,12 @@
     return layer;
   }
 
-  /* sale of one relic (LED-50): buyer, day, price; the list price is the guide */
+  /* sale of one relic (LED-50, D-082): buyer, day, price; a new sale starts at the counter price */
   function relicSellLayer(sid, rid) {
-    const s = stoneOfLed(sid), r = relicsOf(s).find((x) => x.id === rid), R = RELIC[r.relic];
-    const f = Object.assign({ day: dayCount(), buyer: RELIC_BUYERS[0][0], price: "" }, r.sale || {});
+    const s = stoneOfLed(sid), r = relicsOf(s).find((x) => x.id === rid), v = relicSell(RELIC[r.relic]);
+    const f = Object.assign({ day: dayCount(), buyer: RELIC_BUYERS[0][0], price: v != null ? v : "" }, r.sale || {});
     const layer = { title: relicTag(r) };
-    layer.render = () => (R && R.price != null ? `<p class="small">List price ${n0(R.price)}</p>` : "")
+    layer.render = () => (v != null ? `<p class="small">Sells for ${n0(v)}</p>` : "")
       + `<div class="ctl"><label>Sold to<select data-rs="buyer">${opt(RELIC_BUYERS, f.buyer)}</select></label></div>`
       + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-rs="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-rs="price" id="rs-price"></label></div>`
       + `<div class="ctl"><button class="btn" data-rsact="save">${r.sale ? "Save" : "Log"}</button>${r.sale ? `<button class="btn" data-rsact="undo">Undo</button>` : ""}</div>`;

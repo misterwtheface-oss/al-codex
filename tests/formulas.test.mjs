@@ -34,6 +34,10 @@ near("J 1.15 lower-better", F.scaleAdornment("Multiply", 0.9, 1.15, true), 0.885
 near("allure 100", F.allure(100), 8, 0);
 near("allure 1000", F.allure(1000), 29, 0);
 near("allure 10000", F.allure(10000), 55, 0);
+// relic sale: Bronze Bell 300 at base; with Cat Skull on display (RelicSell x1.16) 348; + Transmutation Core (OverallSell x1.15) 400.2 -> 400
+near("relic Bronze Bell", F.relicSale(300, 1, 1), 300, 0);
+near("relic Bronze Bell + Cat Skull", F.relicSale(300, 1, 1.16), 348, 0);
+near("relic Bronze Bell + Cat Skull + Core", F.relicSale(300, 1.15, 1.16), 400, 0);
 
 // PRC-6 facet decision: constants as the extract ships them
 const C = {
