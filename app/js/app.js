@@ -1621,28 +1621,24 @@
       // metals are never kept (a saved one stays listed)
       const keep = (m) => gemLike(m) || (isCullet(m.id) && inStone.has(m.id)) || m.id === cur;
       const a = D.minerals.filter((m) => inStone.has(m.id) && keep(m)), b = D.minerals.filter((m) => !inStone.has(m.id) && m.price > 0 && keep(m)).sort((x, y) => x.name.localeCompare(y.name));
-      const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : m.id !== cur && full(s, m.id, p) ? " disabled" : ""}>${esc(m.name)}</option>`;
+      const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
       return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
     };
     /* piece limits (D-073): breakage 0-100 %; a weight above 0 and at most the stone's logged weight and the mineral's
-       largest piece in this stone where the size is decoded (sizeEst false); a mineral's piece count at most its maxCount
-       where the count is decoded (countEst false), at the licence held on the buy's day (stoneOf abundance) */
+       largest piece in this stone where the size is decoded (sizeEst false), at the licence held on the buy's day (stoneOf
+       abundance). No piece count limit (D-084): a gem cut apart with a fretsaw becomes several separate pieces */
     const gemAt = (s, mid) => {
       const o = !s.start && !s.gift && ORE[s.ore], g = o && o.minerals.find((x) => x.id === mid);
       return g ? buyExpect(s).SA.x(g) : null;
     };
     const maxW = (s, p) => { const g = gemAt(s, p.mineral), c = [num(s.weight) || Infinity]; if (g && !g.sizeEst && g.maxPiece) c.push(g.maxPiece); return Math.min(...c); };
-    const maxN = (s, mid) => { const g = gemAt(s, mid); return g && !g.countEst && g.maxCount ? g.maxCount : Infinity; };
-    const countOf = (s, mid, but) => s.pieces.filter((x) => x !== but && x.mineral === mid && x.state !== "scrap").length;
-    const full = (s, mid, but) => countOf(s, mid, but) >= maxN(s, mid);
     const clampPiece = (s, p, k) => {
       if (k === "dmg") p.dmg = Math.min(100, Math.max(0, num(p.dmg)));
       if (k === "weight") { const w = num(p.weight), mx = maxW(s, p); p.weight = w <= 0 ? (p.weight === "" ? "" : 1) : Math.min(w, mx); }
     };
     const limTxt = (s, p) => {
-      const mx = maxW(s, p), n = maxN(s, p.mineral), over = countOf(s, p.mineral) > n;
-      const bits = [mx < Infinity ? `up to ${n0(mx)} g` : "", n < Infinity ? `${n === 1 ? "only 1" : "at most " + n} in this stone` : ""].filter(Boolean);
-      return (bits.length ? `<span class="dim">${bits.join(" · ")}</span>` : "") + (over ? ` <span class="warn">more than this stone can hold</span>` : "");
+      const mx = maxW(s, p);
+      return mx < Infinity ? `<span class="dim">up to ${n0(mx)} g</span>` : "";
     };
     const valTxt = (p) => { const e = pieceExp(p); return `Rough ${n0(e.raw)}${e.com ? ` · commission ~${n0(e.com)}` : ""}`; };
     // actual money first (LED-4); the projection of the unsold pieces is a guide to how hard the rest is to sell
@@ -1795,7 +1791,7 @@
         if (a === "jewel" && p) { const j = st.led.jewels.find((x) => x.gems.includes(p.id)); if (j) openOv(jewelLayer(j.id)); return; }
         if (a === "add") {
           const last = s.pieces[s.pieces.length - 1], gems = (ORE[s.ore] || { minerals: [] }).minerals.filter((g) => g.layer === "gem");
-          const mid = last && !full(s, last.mineral) ? last.mineral : ((gems.find((g) => !full(s, g.id)) || gems[0] || D.minerals.find(gemLike)).id);
+          const mid = last ? last.mineral : (gems[0] || D.minerals.find(gemLike)).id;
           const p2 = { id: uid(), mineral: mid, weight: last ? last.weight : 10, quality: last ? last.quality : "Common", dmg: 0, state: "stock" };
           clampPiece(s, p2, "weight"); s.pieces.push(p2); delete s.empty;
         }
