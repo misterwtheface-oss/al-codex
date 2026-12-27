@@ -354,7 +354,7 @@
       const gems = o.minerals.filter((x) => x.layer === "gem").map(SA.x).sort((a, b) => b.chance - a.chance || gv(b) - gv(a));
       const hosts = o.minerals.filter((x) => x.layer === "host").sort((a, b) => b.chance - a.chance);
       const gmax = Math.max(0, ...gems.map((g) => g.chance));
-      let h = "";
+      let h = baitBlock(o);
       const S = o.stone;
       h += `<div class="win"><div class="title">Stone</div><table class="kv">`
         + (SA.r.body ? `<tr><td>Stone body</td><td class="n">${n0(SA.r.body)} g<div class="small dim">${n0(SA.r.bodyMin)}–${n0(SA.r.bodyMax)}</div></td></tr>` : "")
@@ -372,6 +372,7 @@
       const vmax = Math.max(0, ...gems.map(gv));
       h += `<div class="win"><div class="title">Gems inside</div><table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div>${bar(g.chance, gmax)}</td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${g.avgPiece ? n0(gv(g)) + bar(gv(g), vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">None</td></tr>`}</table>`
        
+        + decoyRows(o)
         + `<h3>Host rock</h3><table class="kv"><tr><th>Rock</th><th class="n">Hardness</th><th class="n">Toughness</th><th class="n">Chance</th></tr>${hosts.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div></td><td class="n">${MIN[g.id] ? band(MIN[g.id], MIN[g.id].hardness) : "–"}</td><td class="n">${MIN[g.id] ? band(MIN[g.id], MIN[g.id].toughness) : "–"}</td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table></div>`;
       h += avoidBlock(o, hosts);
       h += `<div class="win"><div class="title">Sold by</div><table class="kv">${o.soldBy.map((s) => `<tr class="${licOn(s.licence) ? "" : "dim"}"><td><a class="link" href="#/s/${encodeURIComponent(s.merchant)}" data-open="s:${esc(s.merchant)}">${esc(s.merchantName)}</a> <span class="dim small">${esc(s.lineName)}</span><div class="small dim">${pct(s.share)} of line</div></td><td class="n">${perG(o, s)}</td><td class="n">${licBadge(s.licence)}</td></tr>`).join("")}`
@@ -382,6 +383,31 @@
       return h;
     };
     return { title: esc(o.name), render };
+  }
+  /* bait stones (BUY-17, extract build_codex BAIT): a `_伪装` stone shares its twin's game name, seller line and price per g
+     but holds cullet (decoy glass, worth 0) in the gem spot; odds = its share of that name in the line; the Torch tells
+     them apart only where a cullet's glow is no real gem's glow */
+  const baitPair = (o) => (o.bait ? { b: o, t: ORE[o.bait.twin] } : o.baitTwin && ORE[o.baitTwin] ? { b: ORE[o.baitTwin], t: o } : null);
+  const lineOdds = (b, lineId) => (b.bait.lines.find((x) => x.line === lineId) || {}).odds;
+  function decoyRows(o) {
+    const ds = o.minerals.filter((x) => x.layer === "decoy");
+    return ds.length ? `<h3>Decoy glass</h3><table class="kv"><tr><th>Glass</th><th class="n">Worth</th><th class="n">Chance</th></tr>${ds.map((g) => `<tr><td>${mlink(g.id)}<div class="small">${torchTxt(g.id)}</div></td><td class="n bad">0</td><td class="n">${pct(g.chance)}</td></tr>`).join("")}</table>` : "";
+  }
+  function baitBlock(o) {
+    const P = baitPair(o);
+    if (!P || !P.t) return "";
+    const { b, t } = P, names = (ids) => ids.map(mname).join(", ");
+    const other = b.minerals.filter((x) => x.layer === "gem").map((x) => x.id);
+    const glass = names(b.bait.tells.map((x) => x.decoy)), gems = names(t.minerals.filter((x) => x.layer === "gem").sort((x, y) => y.chance - x.chance).slice(0, 4).map((x) => x.id));
+    const odds = b.bait.lines.map((x) => { const sl = b.soldBy.find((y) => y.line === x.line) || {}; return `<tr><td>${esc(sl.merchantName || x.merchant)} <span class="dim small">${esc(sl.lineName || "")}</span></td><td class="n bad">${pct(x.odds)}</td></tr>`; }).join("");
+    const realGlow = [...new Set(t.minerals.filter((x) => x.layer === "gem" && MIN[x.id] && MIN[x.id].torchVisible).map((x) => MIN[x.id].shade))].join(", ");
+    const tells = b.bait.tells.map((x) => `<tr><td>${mlink(x.decoy)}<div class="small">${torchTxt(x.decoy)}</div></td><td class="n ${x.sameShade.length ? "warn" : "bad"}">${x.sameShade.length ? `Can't tell<div class="small dim">${esc(names(x.sameShade))} glow${x.sameShade.length > 1 ? "" : "s"} the same</div>` : `Bait<div class="small dim">real gems glow ${esc(realGlow)}</div>`}</td></tr>`).join("");
+    const intro = o.bait
+      ? `<p>Sold as ${olink(t.id)}: the same name at the counter and the same price per g. Its gem spot holds <b>${esc(glass)}</b> (worth 0)${other.length ? ` and other gems (${esc(names(other))})` : ""} instead of ${esc(gems)}.</p>`
+      : `<p>The same seller also offers ${olink(b.id)} under this stone's name and price: it holds <b>${esc(glass)}</b> (worth 0) instead of these gems.</p>`;
+    return `<div class="win"><div class="title">${o.bait ? "Bait stone" : "Watch for a bait copy"}</div>${intro}`
+      + `<table class="kv"><tr><th>Chance a stone of this name is the bait</th><th class="n"></th></tr>${odds}</table>`
+      + `<h3>Torch check</h3><table class="kv"><tr><th>A glow of</th><th class="n">Means</th></tr>${tells}</table></div>`;
   }
   /* gem-in-host combinations to avoid (extract build_extraction.avoid_pair): one row per gem and rating, the rocks it
      should not come in, and the ore's other rocks it frees well from */
@@ -428,9 +454,11 @@
     const cost = a && a.costAvg != null ? `${n0(a.costAvg)} <span class="dim">(${n0(a.costMin)}–${n0(a.costMax)})</span>` : "–";
     const profit = a && a.valueAvg && a.costAvg != null ? a.valueAvg - a.costAvg : null;
     const val = a && a.valueAvg ? `${n0(a.valueAvg)}${profit != null ? ` <span class="${profit < 0 ? "bad" : "dim"}">(${profit < 0 ? "−" : ""}${n0(Math.abs(profit))} / ${profit < 0 ? "−" : ""}${pct(Math.abs(profit) / a.valueAvg)})</span>` : ""}` : "–";
-    return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}</div>`
+    const P = baitPair(o), bo = P && P.t ? lineOdds(P.b, l.id) : null;
+    const btag = bo == null || o.bait ? "" : `<div class="small warn">${pct(bo)} of stones by this name here are a bait copy</div>`;
+    return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}${btag}</div>`
       + `<table class="kv"><tr><td>Purchase price</td><td class="n">${cost}</td></tr><tr><td>Contents value</td><td class="n">${val}</td></tr></table>`
-      + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr><td>${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("") || `<tr><td class="dim">No gems</td></tr>`}</table>`
+      + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr><td>${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("")}${o.minerals.filter((g) => g.layer === "decoy").map((g) => `<tr><td>${mlink(g.id)} <span class="bad small">decoy</span><div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n"></td><td class="n bad">0</td></tr>`).join("") || (gems.length ? "" : `<tr><td class="dim">No gems</td></tr>`)}</table>`
       + (glowHosts.length ? `<p class="small">Host rock: ${glowHosts.map((g) => `${mlink(g.id)} ${torchTag(g.id, shades)}`).join("; ")}</p>` : "") + `</div>`;
   }
   function lineBlock(l, open) {
