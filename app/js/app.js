@@ -427,6 +427,16 @@
       + `<h3>The bait copy holds</h3><table class="kv"><tr><th>Mineral</th><th class="n">Worth</th><th class="n">Chance</th></tr>${holds}</table>`
       + `<h3>Torch check</h3><table class="kv"><tr><th>A glow of</th><th class="n">Means</th></tr>${tells}</table></div>`;
   }
+  /* what tells a stone apart at the counter (D-076: names carry no contents): its main gems, the ones no other stone of the
+     line holds, and the host rocks it comes in */
+  function stoneTells(o, lineOres) {
+    const gems = o.minerals.filter((x) => x.layer === "gem").sort((a, b) => b.chance - a.chance);
+    const others = new Set(lineOres.filter((x) => x !== o).flatMap((x) => x.minerals.filter((g) => g.layer === "gem").map((g) => g.id)));
+    const own = gems.filter((g) => !others.has(g.id)).slice(0, 3).map((g) => g.id);
+    const hosts = o.minerals.filter((x) => x.layer === "host" && MIN[x.id]).sort((a, b) => b.chance - a.chance).slice(0, 4).map((x) => x.id);
+    const top = gems.slice(0, 4).map((g) => g.id), allOwn = lineOres.length > 1 && top.every((g) => !others.has(g));
+    return `<p class="small">Holds ${esc(top.map(mname).join(", "))}${allOwn ? " <b>(no other stone here does)</b>" : lineOres.length > 1 && own.length ? ` · <b>only this one here:</b> ${esc(own.map(mname).join(", "))}` : ""}${hosts.length ? ` · in ${esc(hosts.map(mname).join(", "))}` : ""}</p>`;
+  }
   /* gem-in-host combinations to avoid (extract build_extraction.avoid_pair): one row per gem and rating, the rocks it
      should not come in, and the ore's other rocks it frees well from */
   const AVOID = { cannot: "Cannot free it", breaks: "Gem breaks", slow: "Slow to free" };
@@ -1530,6 +1540,7 @@
       return `<div class="ctl"><label>Seller<select data-bf="seller">${opt(D.sellers.map((s) => [s.id, s.name]), f.seller)}</select></label>`
         + (S.lines.length > 1 ? `<label>Supply line<select data-bf="line">${opt(S.lines.map((l) => [l.id, `${l.name} · ${licShort(l.licence)}`]), f.line)}</select></label>` : "") + `</div>`
         + (ores.length > 1 ? `<div class="ctl"><label>Stone<select data-bf="ore">${opt(ores.map((x) => [x.ore, ORE[x.ore].name]), f.ore)}</select></label></div>` : `<p class="small"><b>${esc(ORE[f.ore].name)}</b></p>`)
+        + stoneTells(ORE[f.ore], ores.map((x) => ORE[x.ore]))
         // D-073: the stone's card opens on top of the form (Back returns with the form as it was) to check what it holds
         + `<p class="small"><a class="link" href="#/o/${esc(encodeURIComponent(f.ore))}" data-open="o:${esc(f.ore)}">View what this stone holds</a></p>`
         + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-bf="day"></label><label>Price paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.paid)}" data-bf="paid" id="bf-paid"></label></div>`
