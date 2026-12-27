@@ -278,7 +278,11 @@ table.kv td .sw { margin-right: 7px; vertical-align: 0; }
 .moneybar { position: sticky; top: var(--toph, 0px); z-index: 15; display: flex; align-items: baseline; gap: 10px; margin: 0 -10px; padding: 8px 14px; background: #000; border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; color: var(--al-head); }
 .moneybar > b { font-size: 18px; color: var(--al-val); font-variant-numeric: tabular-nums; }
 .moneybar > b.bad { color: var(--bad); }
-.moneybar .small { margin-left: auto; }
+.moneybar .mday { margin-left: auto; padding-left: 10px; border-left: 1px solid var(--al-copper-dim); white-space: nowrap; }
+.moneybar .mday b { color: var(--al-val); font-variant-numeric: tabular-nums; }
+/* the current day's window (D-074): its summary line without the fold */
+.day.cur .curh { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; }
+.day.cur .curh .dtot { margin-left: auto; }
 details.lw > summary { flex-wrap: wrap; row-gap: 0; }
 details.lw > summary .title { flex: 1 1 100%; margin-bottom: 2px; }
 details.lw > summary .fsum { flex: 1; text-align: center; }

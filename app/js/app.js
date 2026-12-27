@@ -1234,7 +1234,8 @@
       + `<div class="ctl acts">${acts.map(([k, n]) => `<button class="btn" data-led="${k}" data-day="${d}">${n}</button>`).join("")}`
       + `${nl ? `<button class="btn licup" data-led="lic" data-day="${d}" title="${esc(nl.name)}" aria-label="${esc(nl.name)}"><img src="${esc(nl.icon)}" alt=""></button>` : ""}</div>`;
   }
-  let ledArm = false;
+  let ledArm = false, ledAllDays = false;
+  const HIST_DAYS = 10;
   function viewLedger() {
     if (seedGifts() | foldBait() | fillHosts()) persist();
     const L = st.led, cr = credits(), days = dayCount(), mv = dayMoves(), N = F.dayNet(mv, 0), byDay = by(N.rows, "day");
@@ -1246,8 +1247,9 @@
     // LED-26: dues are the last thing a pay day does, so on that day Money now is before the fee, with what can be spent and still pay it
     const payNow = DC.bills.find((x) => x.day === days), held = payNow ? cash + payNow.fee : cash;
     // Money now stays pinned under the header while the ledger scrolls; Revenue and Shop Allure fold away
-    let h = `<div class="moneybar"><span>Money now</span><b class="${held < 0 ? "bad" : ""}">${n0(held)}</b>`
-      + (payNow ? `<span class="small dim">free <b class="${cash < 0 ? "bad" : ""}">${n0(cash)}</b> · keeps ${n0(payNow.fee)} for dues</span>` : "") + `</div>`;
+    // D-074: Money now, the pay day's dues to hold back, and the day
+    let h = `<div class="moneybar"><span>Money now:</span><b class="${held < 0 ? "bad" : ""}">${n0(held)}</b>`
+      + (payNow ? `<span class="small ${cash < 0 ? "bad" : "warn"}">Save ${n0(payNow.fee)} for dues</span>` : "") + `<span class="mday">Day: <b>${days}</b></span></div>`;
     h += fold("!led:rev", "win lw", `<div class="title">Revenue</div><span class="small dim fsum">net ${signed(N.total)}</span>`, `<table class="kv"><tr><td>Reserve fund</td><td class="n">${n0(resNow)}</td></tr>`
       + `<tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
       + `<tr><td>Net over ${days} day${days > 1 ? "s" : ""}</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total)}</td></tr>`
@@ -1271,10 +1273,14 @@
     let run = 0;
     const tot = {};
     for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
-    for (let d = days; d >= 1; d--) {
-      const r = byDay[d], up = L.licences.find((x) => x.day === d);
-      const head = `<span class="lnn">Day ${d}</span>${up ? licBadge(up.licence) : ""}<span class="small ${r && r.net < 0 ? "bad" : "dim"}">${r && r.net ? signed(r.net) : ""}</span><span class="small dim dtot">money ${n0(start + tot[d] - moved(d))}</span>`;
-      h += fold("d:" + d, "ln day", head, dayBody(d, cr, DC));
+    // D-074: the current day is its own window; history below holds the last HIST_DAYS days, the rest behind a button
+    const dayHead = (d) => { const r = byDay[d], up = L.licences.find((x) => x.day === d); return `<span class="lnn">Day ${d}</span>${up ? licBadge(up.licence) : ""}<span class="small ${r && r.net < 0 ? "bad" : "dim"}">${r && r.net ? signed(r.net) : ""}</span><span class="small dim dtot">money ${n0(start + tot[d] - moved(d))}</span>`; };
+    h += `<div class="win day cur"><div class="title">Today · day ${days}</div><div class="curh small">${byDay[days] && byDay[days].net ? `<span class="${byDay[days].net < 0 ? "bad" : "ok"}">net ${signed(byDay[days].net)}</span>` : ""}<span class="dim dtot">money at day end ${n0(start + tot[days] - moved(days))}</span></div>${dayBody(days, cr, DC)}</div>`;
+    if (days > 1) {
+      const from = ledAllDays ? 1 : Math.max(1, days - HIST_DAYS);
+      h += `<div class="grp">History</div>`;
+      for (let d = days - 1; d >= from; d--) h += fold("d:" + d, "ln day", dayHead(d), dayBody(d, cr, DC));
+      if (days - 1 > HIST_DAYS) h += `<div class="ctl"><button class="btn" data-led="alldays">${ledAllDays ? `Show the last ${HIST_DAYS} days` : `Show ${from - 1} earlier day${from - 1 > 1 ? "s" : ""}`}</button></div>`;
     }
     h += `<div class="win"><div class="title">This game</div><div class="ctl"><label>Difficulty<select data-leddiff>${opt(DIFF.order.map((k) => [k, k]), gameDiff())}</select></label></div>`
       + `<label class="lg"><input type="checkbox" data-ledfollow${st.followLed ? " checked" : ""}> Use the ledger's licence in every tab</label>`
@@ -2024,6 +2030,7 @@
     else if (k === "lic") openOv(licLayer(null, day));
     else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; persist(); render(); }
     else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], costs: [], dues: [], licences: [], reserve: [], days: 1 }; seedStart(); persist(); render(); }
+    else if (k === "alldays") { ledAllDays = !ledAllDays; render(); }
     else if (k === "inv") openOv(invLayer());
     else if (k === "trends") openOv(trendsLayer());
     else if (k === "export") exportLedger();
