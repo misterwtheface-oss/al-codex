@@ -13,6 +13,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const file = args[0];
 if (!file || file.startsWith("--")) { console.log("usage: node tools/seed_view.mjs <profile.json> [--route #/ledger] [--sel css] [--shot out.png]"); process.exit(2); }
+if (/^#[A-Z]:\//.test(opt("--route", ""))) { console.log("route mangled by Git Bash path conversion: run with MSYS_NO_PATHCONV=1"); process.exit(2); }
 const seed = fs.readFileSync(file, "utf8"), route = opt("--route", "#/ledger"), sel = opt("--sel", ""), shot = opt("--shot", "");
 const PORT = 8766, DBG = 9336, BASE = `http://127.0.0.1:${PORT}/`;
 const server = spawn("python", ["-m", "http.server", String(PORT), "--bind", "127.0.0.1"], { cwd: APP, stdio: "ignore" });
@@ -33,8 +34,10 @@ try {
   await send("Page.enable"); await send("Runtime.enable");
   await send("Page.navigate", { url: BASE }); await sleep(2500);
   await ev(`localStorage.setItem("al-codex-v1", ${JSON.stringify(seed)}); 1`);
-  await send("Page.navigate", { url: BASE + route }); await sleep(1000);
-  await send("Page.reload", { ignoreCache: true }); await sleep(3500);
+  // fresh load straight onto the route: a reload after the app rewrites a card route (#/e/x -> #/jewellery) would lose the card
+  await send("Page.navigate", { url: "about:blank" }); await sleep(300);
+  await send("Page.navigate", { url: BASE + route }); await sleep(4000);
+  if (opt("--eval", "")) console.log(await ev(opt("--eval", "")));
   if (sel) {
     const txt = await ev(`(() => { const f = document.querySelector(${JSON.stringify(sel)}); if (!f) return null; if (f.tagName === "DETAILS") f.open = true; f.scrollIntoView(); window.scrollBy(0, -70); return f.innerText; })()`);
     console.log(txt == null ? `missing: ${sel}` : txt);
