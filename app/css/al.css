@@ -301,5 +301,7 @@ details.lw > summary { position: relative; }
 .ctl:not(:has(label)) > .btn.licup { flex: 0 0 auto; }
 /* Buying (BUY-18): gems on the seller's Mineral Catalogue */
 tr.oncat > td:first-child { box-shadow: inset 2px 0 0 var(--al-copper); padding-left: 7px; }
+/* a bait copy's cullet in a stone's gem list: the whole row red, worth 0 */
+table.kv tr.bait td, table.kv tr.bait .link { color: var(--bad); }
 .catm { display: inline-block; width: 2px; height: 12px; margin-right: 7px; background: var(--al-copper); vertical-align: -1px; }
 .catkey { margin: 4px 0 2px; }

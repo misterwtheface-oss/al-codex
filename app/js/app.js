@@ -486,11 +486,13 @@
     const profit = a && a.valueAvg && a.costAvg != null ? a.valueAvg - a.costAvg : null;
     const val = a && a.valueAvg ? `${n0(a.valueAvg)}${profit != null ? ` <span class="${profit < 0 ? "bad" : "dim"}">(${profit < 0 ? "−" : ""}${n0(Math.abs(profit))} / ${profit < 0 ? "−" : ""}${pct(Math.abs(profit) / a.valueAvg)})</span>` : ""}` : "–";
     const bo = lineOdds(o, l.id);
-    const btag = bo == null ? "" : `<div class="small warn">${pct(bo)} of stones by this name here are a bait copy</div>`;
+    // bait gems sit in the gem list, red and worth 0: chance = this line's bait odds x the bait copy's chance of that cullet
+    const decoys = o.minerals.filter((g) => g.layer === "decoy").map((g) => ({ id: g.id, chance: g.chance }))
+      .concat(bo == null ? [] : o.bait.minerals.filter((g) => g.layer === "decoy").map((g) => ({ id: g.id, chance: bo * g.chance })));
     const cat = new Set(l.catalogue || []);   // BUY-18: gems on the seller's Mineral Catalogue are marked
-    return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}${btag}</div>`
+    return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}</div>`
       + `<table class="kv"><tr><td>Purchase price</td><td class="n">${cost}</td></tr><tr><td>Contents value</td><td class="n">${val}</td></tr></table>`
-      + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr${cat.has(g.id) ? ` class="oncat"` : ""}><td>${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("")}${o.minerals.filter((g) => g.layer === "decoy").map((g) => `<tr><td>${mlink(g.id)} <span class="bad small">decoy</span><div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n"></td><td class="n bad">0</td></tr>`).join("") || (gems.length ? "" : `<tr><td class="dim">No gems</td></tr>`)}</table>`
+      + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr${cat.has(g.id) ? ` class="oncat"` : ""}><td>${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("")}${decoys.map((g) => `<tr class="bait"><td>${mlink(g.id)} <span class="small">bait</span><div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n"></td><td class="n">0</td></tr>`).join("") || (gems.length ? "" : `<tr><td class="dim">No gems</td></tr>`)}</table>`
       + (glowHosts.length ? `<p class="small">Host rock: ${glowHosts.map((g) => `${mlink(g.id)} ${torchTag(g.id, shades)}`).join("; ")}</p>` : "") + `</div>`;
   }
   function lineBlock(l, open) {
@@ -2102,7 +2104,8 @@
     if (!a) return;
     e.preventDefault();
     const on = a.dataset.foldall === "1";
-    main.querySelectorAll("details.sel").forEach((d) => { d.open = on; });
+    // Buying: the supply lines (and auction halls) under each seller follow too
+    main.querySelectorAll("details.sel, #buy-list details.ln").forEach((d) => { d.open = on; });
   });
   main.addEventListener("click", (e) => {
     if (!e.target.closest("[data-buyclear]")) return;
