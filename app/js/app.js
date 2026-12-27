@@ -914,10 +914,10 @@
     const m = MIN[p.mineral], q = QUAL[p.quality] || QUAL.Common;
     if (!m || p.state === "broken") return { raw: 0, cut: 0 };
     const qe = m.qualityEnabled, w = num(p.weight);
-    const stone = { weight: w, price: m.price, purity: 1, damage: Math.min(1, num(p.dmg) / 100), trade: qe ? q.trade : 1, power: qe ? q.power : 1, quickened: 0 };
+    const stone = { weight: w, price: m.price, purity: 1, damage: Math.min(1, num(p.dmg) / 100), trade: qe ? q.trade : 1, power: qe ? q.power : 1, quickened: p.quick ? 1 : 0 };
     const k = C.gem, ct = CUT[st.fc.cut] || CUT[REF.cut], keep = Math.min(1, num(st.fc.keep) / 100);
     const can = m.facetable && m.price > 0 && w >= k.MinFacetVoxelNum && w <= k.MaxFacetVoxelNum;
-    const raw = F.pieceRough(C, m, { weight: w, quality: p.quality, damage: stone.damage }) * oreSell(), cm = F.commissionMean(D.selling.customers, p.mineral, licAt(dayCount()));
+    const raw = F.pieceRough(C, m, { weight: w, quality: p.quality, damage: stone.damage, quickened: stone.quickened }) * oreSell(), cm = F.commissionMean(D.selling.customers, p.mineral, licAt(dayCount()));
     return { raw, com: cm ? raw * cm * tv("RequestGainMoney") : 0,
       cut: can ? F.gem(C, Object.assign({}, stone, { weight: w * keep, addend: ct.addend, score: num(st.fc.score) })).price * gemSell() : 0 };
   }
@@ -968,7 +968,7 @@
   const sellerTxt = (s) => (LINE[s.line] ? `${LINE[s.line].s.name} · ${LINE[s.line].l.name}` : "");
   const qualTxt = (p) => (MIN[p.mineral] && MIN[p.mineral].qualityEnabled && QUAL[p.quality] ? QUAL[p.quality].name : "");
   // quality leads the name ("Crude Rutile 17 g"); minerals without quality tiers show the mineral alone
-  const gemName = (p) => (qualTxt(p) ? qualTxt(p) + " " : "") + mname(p.mineral);
+  const gemName = (p) => (p.quick ? "Quickened " : "") + (qualTxt(p) ? qualTxt(p) + " " : "") + mname(p.mineral);
   const pieceName = (p) => `${gemName(p)} ${n0(num(p.weight))} g`;
   const pieceTag = (p) => (MIN[p.mineral] ? gi(MIN[p.mineral], "in") : "") + esc(pieceName(p));
 
@@ -1303,6 +1303,8 @@
             + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
             + (m && m.qualityEnabled ? `<label>Quality<select data-pf="quality" data-pid="${esc(p.id)}">${opt(C.qualities.map((q) => [q.id, q.name]), p.quality)}</select></label>` : "")
             + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label></div>`
+            // quickened (anomaly variant): the game rolls it per placed gem and doubles rough and cut value (01_ores.md § Ore value)
+            + (m && gemLike(m) ? `<label class="lg"><input type="checkbox" data-pf="quick" data-pid="${esc(p.id)}"${p.quick ? " checked" : ""}> Quickened</label>` : "")
             + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>`
             + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button><button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Tap again to delete" : "Delete"}</button></div></div>`;
         } else {
@@ -1324,13 +1326,13 @@
       const refresh = (p) => { const v = $(`[data-pv="${CSS.escape(p.id)}"]`, el); if (v) v.innerHTML = valTxt(p); $("#be-out", el).innerHTML = beTxt(s); };
       el.addEventListener("input", (e) => {
         const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
-        if (!p || t.tagName === "SELECT") return;
+        if (!p || t.tagName === "SELECT" || t.type === "checkbox") return;
         p[t.dataset.pf] = t.value; persist(); refresh(p);
       });
       el.addEventListener("change", (e) => {
         const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
-        if (!p || t.tagName !== "SELECT") return;
-        p[t.dataset.pf] = t.value; persist(); drawOv(true);
+        if (!p || (t.tagName !== "SELECT" && t.type !== "checkbox")) return;
+        p[t.dataset.pf] = t.type === "checkbox" ? t.checked : t.value; persist(); drawOv(true);
       });
       el.addEventListener("click", (e) => {
         const b = e.target.closest("[data-pact]");
