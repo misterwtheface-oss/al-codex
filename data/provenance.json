@@ -155,5 +155,6 @@
  "assets/ui/licence.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_License.png",
  "assets/ui/line.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFWindow_Line.png",
  "assets/ui/node.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_WindowRec_New.png",
+ "assets/ui/relic.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_Relic.png",
  "assets/ui/sel.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFSelected.png"
 }

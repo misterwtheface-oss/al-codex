@@ -940,7 +940,24 @@
   const stoneOfLed = (id) => st.led.stones.find((x) => x.id === id);
   const pieceOf = (s, id) => s.pieces.find((x) => x.id === id);
   const allPieces = () => st.led.stones.flatMap((s) => s.pieces.map((p) => ({ s, p })));
-  const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day),
+  /* relics (LED-50): found in a stone and kept beside its pieces (s.relics: relic id, in stock / sold / on display in a
+     relic cabinet); a sale counts toward its stone. List price = the item's DefaultPrice, Allure 0 (D.relics) */
+  const RELIC = Object.fromEntries(D.relics.items.map((r) => [r.id, r]));
+  const relicsOf = (s) => s.relics || [];
+  const allRelics = () => st.led.stones.flatMap((s) => relicsOf(s).map((r) => ({ s, r })));
+  const RELIC_BUYERS = D.relics.buyers.map((b) => [b.id, b.name]).concat([["Other", "Other buyer"]]);
+  const relicBuyerName = (k) => (RELIC_BUYERS.find((b) => b[0] === k) || [k, k])[1];
+  const relicName = (r) => (RELIC[r.relic] ? RELIC[r.relic].name : "Unknown relic");
+  const relicTag = (r) => `<i class="gi in" style="--m:url('${abs(D.ui.relic)}');--c:#d9b46a" aria-hidden="true"></i>${esc(relicName(r))}`;
+  // the relics a stone can hold: the ore's own list, else its pool (the Archaeologist swaps two pools), with each one's share
+  function relicPool(s) {
+    const o = !s.start && !s.gift && ORE[s.ore];
+    if (!o) return [];
+    if (o.relics) return o.relics.map((id) => ({ id, share: 1 / o.relics.length }));
+    const sw = LINE[s.line] && LINE[s.line].s.id === D.relics.swap.merchant && D.relics.swap.pools[o.relicPool];
+    return D.relics.pools[sw || o.relicPool] || [];
+  }
+  const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day), ...allRelics().filter((x) => x.r.sale).map((x) => x.r.sale.day),
     ...["jewels", "income", "costs", "licences", "reserve"].flatMap((k) => st.led[k].map((x) => x.day)));
   const BUYERS = [...D.selling.customers.map((c) => [c.id, c.name]), ["Ore", "Ore buyer"], ["Other", "Other buyer"]];
   // default buyer per sale form: rough to the Collector, cut (and jewellery) to the Satin-White Lady; old "Commission" records map onto these
@@ -1082,6 +1099,7 @@
       else if (p.state === "jewel") returned += cr[p.id] || 0;
       else if (p.state === "stock") { stockP.push(p); exp.push(pieceExp(p)); }
     }
+    for (const r of relicsOf(s)) if (r.state === "sold" && r.sale) returned += num(r.sale.price);
     return Object.assign(F.breakEven(num(s.paid), returned, exp), { stockP, exp });
   }
   /* a stone is finished (LED-34, D-063) when nothing in it is left to sell: no piece in stock, and either pieces logged or a
@@ -1090,11 +1108,11 @@
   const isCullet = (id) => !!MIN[id] && MIN[id].role === "decoy";
   const isBait = (s) => s.pieces.some((p) => p.state === "scrap");
   const sellableIn = (s) => { const o = !s.start && !s.gift && ORE[s.ore]; return !o || o.minerals.some((x) => x.layer === "gem" && MIN[x.id] && gemLike(MIN[x.id])); };
-  const stoneOpen = (s) => s.pieces.some((p) => p.state === "stock") || (!s.pieces.length && sellableIn(s));
+  const stoneOpen = (s) => s.pieces.some((p) => p.state === "stock") || relicsOf(s).some((r) => r.state === "stock") || (!s.pieces.length && sellableIn(s));
   // how a finished stone ended: "sold" only when a piece was sold or set in jewellery; otherwise why nothing was
   function outcomeTxt(s, B) {
     if (stoneOpen(s)) return "net so far";
-    const why = isBait(s) ? "bait" : s.pieces.some((p) => p.state === "sold" || p.state === "jewel") ? "sold" : s.pieces.some((p) => p.state === "display") ? "on display" : !sellableIn(s) ? "no gems" : "nothing sold";
+    const why = isBait(s) ? "bait" : s.pieces.some((p) => p.state === "sold" || p.state === "jewel") || relicsOf(s).some((r) => r.state === "sold") ? "sold" : s.pieces.some((p) => p.state === "display") ? "on display" : !sellableIn(s) ? "no gems" : "nothing sold";
     return `${why} – net ${B.need > 0 ? "loss" : "profit"}`;
   }
   function verdictTxt(B) {
@@ -1211,6 +1229,7 @@
     const L = st.led;
     return L.stones.map((s) => ({ day: s.day, paid: num(s.paid) }))
       .concat(allPieces().filter((x) => x.p.state === "sold" && x.p.sale).map((x) => ({ day: x.p.sale.day, sold: num(x.p.sale.price) })))
+      .concat(allRelics().filter((x) => x.r.state === "sold" && x.r.sale).map((x) => ({ day: x.r.sale.day, sold: num(x.r.sale.price) })))
       .concat(L.jewels.map((j) => ({ day: j.day, paid: num(j.metalCost), sold: num(j.price) })))
       .concat(L.income.map((x) => ({ day: x.day, sold: num(x.amount) })))
       .concat(L.costs.map((x) => ({ day: x.day, paid: num(x.amount) })))
@@ -1218,9 +1237,11 @@
   }
   const row = (attr, name, sub, val, cls) => `<li class="row" ${attr} style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${name}</div>${sub}</div><div class="val ${cls || ""}">${val}</div></li>`;
   const pieceFate = (p, cr) => (p.state === "sold" && p.sale ? `sold ${n0(num(p.sale.price))}, day ${p.sale.day}` : p.state === "jewel" ? `in jewellery, ${n0(cr[p.id] || 0)}` : p.state === "broken" ? "broken" : p.state === "scrap" ? "cullet, worth 0" : p.state === "display" ? `on display, Allure ${pieceAllure(p)}` : "in stock");
+  const relicFate = (r) => (r.state === "sold" && r.sale ? `sold ${n0(num(r.sale.price))}, day ${r.sale.day}` : r.state === "display" ? "in a relic cabinet" : "in stock");
   // one stone row (day list and inventory): source, each piece with its fate, the stone's net
   const stoneRow = (s, cr, withDay) => { const B = book(s, cr); return row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${withDay ? `day ${s.day} · ` : ""}${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>${stoneTag(s) ? `<div class="sub">${esc(stoneTag(s))}</div>` : ""}`
-        + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ ${sellableIn(s) ? "tap to add its pieces" : "nothing in it sells"}</div>`),
+        + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ ${sellableIn(s) ? "tap to add its pieces" : "nothing in it sells"}</div>`)
+        + relicsOf(s).map((r) => `<div class="sub">${relicTag(r)} · ${relicFate(r)}</div>`).join(""),
         `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">${outcomeTxt(s, B)}</div>`); };
   function dayBody(d, cr, DC) {
     const L = st.led, items = [];
@@ -1233,6 +1254,8 @@
     for (const s of L.stones.filter((y) => y.day === d)) items.push(stoneRow(s, cr));
     for (const { s, p } of allPieces().filter((x) => x.p.state === "sold" && x.p.sale && x.p.sale.day === d))
       items.push(row(`data-ledsale="${esc(s.id)}|${esc(p.id)}"`, `Sold ${pieceTag(p)}`, `<div class="sub">${p.sale.form === "cut" ? "cut" : "rough"} · ${esc(p.sale.buyer === "Commission" ? "commission" : buyerName(p.sale.buyer))} · from ${esc(stoneName(s))}, day ${s.day}</div>`, n0(num(p.sale.price)), "ok"));
+    for (const { s, r } of allRelics().filter((x) => x.r.state === "sold" && x.r.sale && x.r.sale.day === d))
+      items.push(row(`data-ledstone="${esc(s.id)}"`, `Sold ${relicTag(r)}`, `<div class="sub">relic · ${esc(relicBuyerName(r.sale.buyer))} · from ${esc(stoneName(s))}, day ${s.day}</div>`, n0(num(r.sale.price)), "ok"));
     for (const j of L.jewels.filter((y) => y.day === d))
       items.push(row(`data-ledjewel="${esc(j.id)}"`, `Jewellery: ${j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? (MIN[x.p.mineral] ? gi(MIN[x.p.mineral], "in") : "") + esc(gemName(x.p)) : "?"; }).join(" + ")}`, `<div class="sub">${MIN[j.metal] ? gemTag(j.metal) + " −" + n0(num(j.metalCost)) + " · " : ""}${esc(buyerName(j.buyer))}</div>`, n0(num(j.price)), "ok"));
     for (const x of L.income.filter((y) => y.day === d))
@@ -1337,7 +1360,7 @@
   const TR_COUNT = [["money", "Money so far"], ["proj", "With unsold at rough value"]];
   const TR_GROUP = [["1", "Per day"], ["4", "Per 4 days"]];
   // sale channels in the palette's fixed order (a channel keeps its colour when others are empty)
-  const CHANNELS = [["comRough", "Commission · rough"], ["comCut", "Commission · cut"], ["ore", "Ore buyer"], ["other", "Other buyer"],
+  const CHANNELS = [["comRough", "Commission · rough"], ["comCut", "Commission · cut"], ["ore", "Ore buyer"], ["other", "Other buyer · relics"],
     ["jewel", "Jewellery"], ["auction", "Auction"], ["event", "Scripted event"], ["inc", "Other income"]];
   const saleChannel = (sale) => (sale.buyer === "Ore" ? "ore" : sale.buyer === "Other" ? "other" : sale.form === "cut" ? "comCut" : "comRough");
   const sellerOf = (s) => (s.start || s.gift ? "free" : s.seller || (LINE[s.line] ? LINE[s.line].s.id : "?"));
@@ -1375,6 +1398,7 @@
         const g = +f.group || 1, nb = Math.ceil(days / g), V = Object.fromEntries(CHANNELS.map(([k]) => [k, new Array(nb).fill(0)]));
         const add = (k, day, v) => { if (v && day >= 1 && day <= days) V[k][Math.floor((day - 1) / g)] += v; };
         for (const { p } of allPieces()) if (p.state === "sold" && p.sale) add(saleChannel(p.sale), p.sale.day, num(p.sale.price));
+        for (const { r } of allRelics()) if (r.state === "sold" && r.sale) add("other", r.sale.day, num(r.sale.price));
         for (const j of L.jewels) add("jewel", j.day, num(j.price));
         for (const x of L.income) add(x.source === "auction" ? "auction" : x.source === "event" ? "event" : "inc", x.day, num(x.amount));
         const labels = Array.from({ length: nb }, (_, i) => (g === 1 ? i + 1 : `${i * g + 1}–${Math.min(days, i * g + g)}`));
@@ -1631,6 +1655,35 @@
       else if (E) h += `<p class="small dim">Projected contents value at purchase ${n0(E.value)}.</p>`;
       return h;
     };
+    // LED-50: relics chiselled out of this stone; the list offers its pool first (with each relic's share), then the rest
+    const relicOpts = (s, cur) => {
+      const pool = relicPool(s).filter((x) => RELIC[x.id]), inP = new Set(pool.map((x) => x.id));
+      const o = (r, sh) => `<option value="${esc(r.id)}"${r.id === cur ? " selected" : ""}>${esc(r.name)}${sh != null ? ` (${pct(sh)})` : ""}</option>`;
+      const rest = D.relics.items.filter((r) => !inP.has(r.id)).sort((a, b) => a.name.localeCompare(b.name));
+      return (pool.length ? `<optgroup label="This stone's relics">${pool.map((x) => o(RELIC[x.id], x.share)).join("")}</optgroup>` : "")
+        + `<optgroup label="${pool.length ? "Other relics" : "Relics"}">${rest.map((r) => o(r)).join("")}</optgroup>`;
+    };
+    const relicInfo = (r) => { const R = RELIC[r.relic]; return R ? `<div class="small dim">${R.price != null ? `List price ${n0(R.price)}` : "No list price"}${R.effects.length ? ` · on display: ${esc(R.effects.join(", "))}` : ""}</div>` : ""; };
+    const relicWin = (s) => {
+      const rs = relicsOf(s);
+      let h = `<div class="win"><div class="title">Relics</div>`;
+      for (const r of rs) {
+        const rid = esc(r.id), sale = r.sale || {}, disp = r.disp || {};
+        if (r.state === "stock") {
+          h += `<div class="stone"><div class="ctl"><label>Relic<select data-rf="relic" data-rid="${rid}">${relicOpts(s, r.relic)}</select></label></div>${relicInfo(r)}`
+            + `<div class="ctl acts"><button class="btn" data-ract="sell" data-rid="${rid}">Sell</button><button class="btn" data-ract="show" data-rid="${rid}">Display</button><button class="btn" data-ract="del" data-rid="${rid}">${layer.arm === r.id ? "Confirm" : "Delete"}</button></div></div>`;
+        } else if (r.state === "display") {
+          h += `<div class="stone"><div class="stn">${relicTag(r)}</div><div class="small">In a relic cabinet since day ${disp.day || 1} · Allure 0</div>${relicInfo(r)}`
+            + `<div class="ctl"><label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(disp.day || 1)}" data-rf="day" data-rid="${rid}"></label></div>`
+            + `<div class="ctl acts"><button class="btn" data-ract="unshow" data-rid="${rid}">Take down</button><button class="btn" data-ract="sell" data-rid="${rid}">Sell</button></div></div>`;
+        } else {
+          h += `<div class="stone"><div class="stn">${relicTag(r)}</div><div class="small">Sold for <b>${n0(num(sale.price))}</b> to ${esc(relicBuyerName(sale.buyer))}, day ${sale.day}</div>`
+            + `<div class="ctl acts"><button class="btn" data-ract="sell" data-rid="${rid}">Edit sale</button></div></div>`;
+        }
+      }
+      if (!rs.length) h += `<p class="small dim">No relic logged from this stone.</p>`;
+      return h + `<p><button class="btn" data-ract="add">Add relic</button></p></div>`;
+    };
     layer.render = () => {
       const s = stoneOfLed(id);
       if (!s) return `<p class="dim">This stone is no longer in the ledger.</p>`;
@@ -1641,7 +1694,7 @@
         + `<tr><td>Licence</td><td class="n">${esc(licShort(licAt(s.day)))} · ${esc(gameDiff())}</td></tr>`
         + (stoneTag(s) ? `<tr><td>Stone</td><td class="n">${esc(stoneTag(s))}</td></tr>` : "")
         + `<tr><td>Paid</td><td class="n">${n0(num(s.paid))}${E && E.avg != null ? `<div class="small dim">expected ${n0(E.avg)} (${n0(E.min)}–${n0(E.max)})</div>` : ""}</td></tr></table>`
-        + `<p><button class="btn" data-pact="edit">Edit purchase</button></p></div>`;
+        + `<div class="ctl acts"><button class="btn" data-pact="edit">Edit purchase</button>${ORE[s.ore] ? `<button class="btn" data-open="o:${esc(s.ore)}">View ore</button>` : ""}</div></div>`;
       h += `<div class="win"><div class="title">Pieces</div>`;
       for (const p of s.pieces) {
         const m = MIN[p.mineral];
@@ -1679,6 +1732,7 @@
         }
       }
       h += `<p><button class="btn" data-pact="add">Add piece</button></p></div>`;
+      h += relicWin(s);
       h += `<div class="win"><div class="title">Result</div><div id="be-out">${beTxt(s)}</div></div>`;
       return h;
     };
@@ -1690,6 +1744,28 @@
         const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
         if (!p || t.dataset.df2 || t.tagName === "SELECT" || t.type === "checkbox") return;
         p[t.dataset.pf] = t.value; persist(); refresh(p);
+      });
+      el.addEventListener("change", (e) => {
+        const t = e.target, r = t.dataset.rid && relicsOf(s).find((x) => x.id === t.dataset.rid);
+        if (!r) return;
+        if (t.dataset.rf === "relic") r.relic = t.value;
+        if (t.dataset.rf === "day") r.disp = Object.assign({}, r.disp, { day: Math.max(1, Math.round(num(t.value)) || 1) });
+        persist(); drawOv(true);
+      });
+      el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-ract]");
+        if (!b) return;
+        const a = b.dataset.ract, r = b.dataset.rid && relicsOf(s).find((x) => x.id === b.dataset.rid);
+        if (a !== "del") layer.arm = null;
+        if (a === "sell" && r) { openOv(relicSellLayer(s.id, r.id)); return; }
+        if (a === "add") { const top = relicPool(s).filter((x) => RELIC[x.id]).sort((x, y) => y.share - x.share)[0]; s.relics = relicsOf(s).concat({ id: uid(), relic: (top || D.relics.items[0]).id, state: "stock" }); }
+        if (a === "show" && r) { r.state = "display"; r.disp = { day: dayCount() }; }
+        if (a === "unshow" && r) { r.state = "stock"; delete r.disp; }
+        if (a === "del" && r) {
+          if (layer.arm !== r.id) { layer.arm = r.id; drawOv(true); return; }
+          s.relics = relicsOf(s).filter((x) => x !== r); layer.arm = null;
+        }
+        persist(); drawOv(true);
       });
       el.addEventListener("change", (e) => {
         const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
@@ -1759,6 +1835,31 @@
         if (!b) return;
         if (b.dataset.sact === "undo") { delete p.sale; p.state = "stock"; }
         else { p.sale = { day: Math.max(1, Math.round(num(f.day)) || 1), buyer: f.buyer, form: f.form, price: Math.round(num(f.price)) }; if (f.form === "cut") p.sale.cut = f.cut; p.state = "sold"; delete p.disp; }
+        persist(); closeOv();
+      });
+    };
+    return layer;
+  }
+
+  /* sale of one relic (LED-50): buyer, day, price; the list price is the guide */
+  function relicSellLayer(sid, rid) {
+    const s = stoneOfLed(sid), r = relicsOf(s).find((x) => x.id === rid), R = RELIC[r.relic];
+    const f = Object.assign({ day: dayCount(), buyer: RELIC_BUYERS[0][0], price: "" }, r.sale || {});
+    const layer = { title: relicTag(r) };
+    layer.render = () => (R && R.price != null ? `<p class="small">List price ${n0(R.price)}</p>` : "")
+      + `<div class="ctl"><label>Sold to<select data-rs="buyer">${opt(RELIC_BUYERS, f.buyer)}</select></label></div>`
+      + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-rs="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-rs="price" id="rs-price"></label></div>`
+      + `<div class="ctl"><button class="btn" data-rsact="save">${r.sale ? "Save" : "Log"}</button>${r.sale ? `<button class="btn" data-rsact="undo">Undo</button>` : ""}</div>`;
+    layer.bind = (el) => {
+      if (!layer.focused) { layer.focused = true; if (!r.sale) $("#rs-price", el).focus(); }
+      const keep = (ev) => { const k = ev.target.dataset.rs; if (k) f[k] = ev.target.value; };
+      el.addEventListener("input", keep);
+      el.addEventListener("change", keep);
+      el.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-rsact]");
+        if (!b) return;
+        if (b.dataset.rsact === "undo") { delete r.sale; r.state = "stock"; }
+        else { r.sale = { day: Math.max(1, Math.round(num(f.day)) || 1), buyer: f.buyer, price: Math.round(num(f.price)) }; r.state = "sold"; delete r.disp; }
         persist(); closeOv();
       });
     };
@@ -1996,7 +2097,7 @@
   }
   function cleanLedger(x) {
     if (!x || !Array.isArray(x.stones)) return null;
-    const stones = x.stones.filter((s) => s && s.id && Array.isArray(s.pieces)).map((s) => Object.assign({}, s, { pieces: s.pieces.filter((p) => p && p.id) }));
+    const stones = x.stones.filter((s) => s && s.id && Array.isArray(s.pieces)).map((s) => Object.assign({}, s, { pieces: s.pieces.filter((p) => p && p.id), relics: Array.isArray(s.relics) ? s.relics.filter((r) => r && r.id) : [] }));
     return { v: 1, stones, jewels: Array.isArray(x.jewels) ? x.jewels.filter((j) => j && j.id && Array.isArray(j.gems)) : [],
       income: Array.isArray(x.income) ? x.income.filter((i) => i && i.id) : [], costs: Array.isArray(x.costs) ? x.costs.filter((i) => i && i.id) : [],
       dues: Array.isArray(x.dues) ? x.dues.filter((i) => i && i.id) : [], licences: Array.isArray(x.licences) ? x.licences.filter((i) => i && i.id) : [],

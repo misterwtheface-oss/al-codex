@@ -28,7 +28,7 @@ ui = {}
 # sel = T_GFSelected (WBP_GCMCToggle hover/on, list selection)
 for key, name in [('frame', 'T_GFWindow_Base'), ('button', 'T_GCMCButton'), ('deco', 'T_GCMCTitleDeco'),
                   ('licence', 'T_Icon_License'), ('coin', 'T_Icon_Coin1'), ('band', 'T_GFCenterGradient'),
-                  ('sel', 'T_GFSelected')]:
+                  ('sel', 'T_GFSelected'), ('relic', 'T_Icon_Relic')]:
     ui[key] = sh.ship(TEX + name + '.png', 'ui', key)
 # WBP_GCMCLine draws T_GFWindow_Line at 50 % (tint #7FFFFFFF): baked in, as CSS cannot fade a border-image
 def _half(ims):
@@ -177,6 +177,7 @@ data = {
     'startTools': codex['startTools'],
     'attraction': codex['attraction'],
     'houseUpgrades': codex['houseUpgrades'],
+    'relics': codex['relics'],
     'selling': codex['selling'],
     'talents': tal,
     'ev': codex['ev'],
