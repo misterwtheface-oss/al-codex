@@ -1015,6 +1015,25 @@
   const shown = () => allPieces().filter((x) => x.p.state === "display");
   const allureAt = (day) => shown().filter((x) => num((x.p.disp || {}).day || 1) <= day).reduce((a, x) => a + pieceAllure(x.p), 0);
   const allureLevel = (a) => D.attraction.levels.filter((l) => l.need <= a).pop() || D.attraction.levels[0];
+  /* Ore Buyer floor (LED-42): what the held pieces fetch if all go to the Ore Buyer today. He buys rough ore only
+     (BP_OreStorage:SellTheOre, no request factor), counts quickening at his ActivationBonus (0.5, not 1.0) and has no
+     mineral preference; price = ceil(value x OverallSell x OreSell) per piece. A preference-period bonus only adds, so it is left out. */
+  function oreBuyerPrice(p) {
+    const m = MIN[p.mineral], w = num(p.weight);
+    if (!m || !(w > 0)) return 0;
+    const v = F.pieceRough(C, m, { weight: w, quality: p.quality, damage: Math.min(1, num(p.dmg) / 100), quickened: p.quick ? D.selling.oreBuyer.activationBonus : 0 });
+    return v > 0 ? Math.ceil(v * oreSell()) : 0;
+  }
+  function oreBuyerFloor() {
+    const r = { stock: 0, nStock: 0, disp: 0, nDisp: 0, cut: 0, whole: st.led.stones.filter((s) => !s.pieces.length && stoneOpen(s)).length };
+    for (const { p } of allPieces()) {
+      if (p.state === "display" && (p.disp || {}).form === "cut") r.cut++;
+      else if (p.state === "display") { r.disp += oreBuyerPrice(p); r.nDisp++; }
+      else if (p.state === "stock") { r.stock += oreBuyerPrice(p); r.nStock++; }
+    }
+    r.total = r.stock + r.disp;
+    return r;
+  }
   // jewellery credit back to each gem's stone (LED-5, DQ-11): sale minus metal, shared by each gem's own value
   function jewelShares(j) {
     const gv = j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); const e = x ? pieceExp(Object.assign({}, x.p, { state: "stock" })) : { raw: 0, cut: 0 }; return e.raw; });
@@ -1209,6 +1228,12 @@
       + (needLic ? `<tr><td>${licBadge(nextLic.level)} asks</td><td class="n ${al < needLic ? "warn" : "ok"}">${n0(needLic)}${al < needLic ? ` <span class="small dim">${n0(needLic - al)} more</span>` : ""}</td></tr>` : "") + `</table>`
       + (shown().length ? `<ul class="rows">${shown().map(({ s, p }) => row(`data-ledstone="${esc(s.id)}"`, pieceTag(p), `<div class="sub">${(p.disp || {}).form === "cut" ? "cut" : "rough"} · from ${esc(stoneName(s))} · since day ${(p.disp || {}).day || 1}</div>`, n0(pieceAllure(p)))).join("")}</ul>`
         : `<p class="small dim">Nothing on display. Put a piece on display from its stone.</p>`));
+    // LED-42: the stock's floor if everything held, on display included, went to the Ore Buyer today
+    const OB = oreBuyerFloor(), pcs = (n) => `${n} piece${n === 1 ? "" : "s"}`;
+    h += fold("!led:floor", "win lw", `<div class="title">Ore Buyer floor</div><span class="small dim fsum">${n0(OB.total)}</span>`, `<table class="kv"><tr><td>In stock</td><td class="n">${n0(OB.stock)} <span class="small dim">${pcs(OB.nStock)}</span></td></tr>`
+      + `<tr><td>On display</td><td class="n">${n0(OB.disp)} <span class="small dim">${pcs(OB.nDisp)}</span></td></tr>`
+      + `<tr><td>Total</td><td class="n">${n0(OB.total)}</td></tr><tr><td>Money now + floor</td><td class="n">${n0(held + OB.total)}</td></tr></table>`
+      + (OB.cut || OB.whole ? `<p class="small dim">Not counted: ${[OB.cut ? `${OB.cut} cut gem${OB.cut > 1 ? "s" : ""} on display (he buys rough ore only)` : "", OB.whole ? `${OB.whole} unchiselled stone${OB.whole > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")}.</p>` : ""));
     h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage stock</button><button class="btn" data-led="trends">View trends</button></div>`;
     let run = 0;
     const tot = {};
