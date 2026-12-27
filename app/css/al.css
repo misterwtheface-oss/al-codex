@@ -97,6 +97,10 @@ select option { background: #111; color: var(--al-label); }
 .row.st { cursor: default; }
 .row .ii { width: 30px; height: 30px; object-fit: contain; }
 .row.off { opacity: .42; }
+/* entry menus (Earn / Buy / Reserve, D-073): each group a window, hairline between options, a chevron to tap */
+.menu .row { grid-template-columns: 1fr auto; padding: 11px 6px; }
+.menu .row + .row { border-top: 1px solid transparent; border-image: var(--ui-line) 2 0 0 0 / 1px 0 0 0 stretch; }
+.menu .go { color: var(--al-copper); font-size: 18px; line-height: 1; }
 .gi { width: 28px; height: 28px; display: block; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; background: var(--c, #ccc); }
 /* magnitude bar: the game's progress bar (black track, faint frame, pale fill) */
 .bar { height: 4px; background: #000; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); margin-top: 4px; overflow: hidden; }

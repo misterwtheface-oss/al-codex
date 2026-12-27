@@ -939,6 +939,10 @@
   const ITEM_SRC = { tool: ["tool", "blueprint"], book: ["book"], consumable: ["consumable", "indulgence"] };
   const ITEM = {};
   for (const s of D.itemSellers) for (const g of s.goods) ITEM[s.id + "|" + g.id] = { s, g };
+  // one-time goods (D-073): stock that never restocks (restock "none": tools, skill books, blueprints) is bought once
+  const onceItem = (g) => g.restock === "none";
+  const boughtItem = (id, but) => st.led.costs.some((x) => x !== but && ITEM_SRC[x.source] && x.item === id);
+  const itemsLeft = (src) => D.itemSellers.some((s) => s.goods.some((g) => ITEM_SRC[src].includes(g.kind) && !(onceItem(g) && boughtItem(g.id))));
   /* tool upgrades (LED-37, D.toolUpgrades): the Tool Station sells only the tier after the one a stat is at and drops a maxed
      stat, so a stat's level = the number of its upgrades logged; tier 0 is the tool as bought */
   const TOOLUP = Object.fromEntries(D.toolUpgrades.map((t) => [t.id, t]));
@@ -965,21 +969,25 @@
   };
   // every tool for the repair form: the item sellers' tools and the upgradable ones (starting tools included)
   const TOOLS = (() => { const m = new Map(); for (const s of D.itemSellers) for (const g of s.goods) if (g.kind === "tool") m.set(g.id, g.name); for (const t of D.toolUpgrades) if (!m.has(t.id)) m.set(t.id, t.name); return [...m].sort((a, b) => a[1].localeCompare(b[1])); })();
+  // tools held: the ones a new save starts with (D.startTools, BP_CharacterSubsystem AddInitItems) and the ones logged as bought
+  const ownTools = () => new Set(D.startTools.concat(st.led.costs.filter((x) => x.source === "tool").map((x) => x.item)));
   const toolName = (id) => (TOOLS.find((t) => t[0] === id) || [id, "Tool"])[1];
   const matTxt = (T) => (T && T.materials.length ? T.materials.map((m) => `${m.name} ${n0(m.num)}`).join(", ") : "");
   const KIND = Object.fromEntries(ITEM_KINDS.map(([k, , one]) => [k, one]));
   const MONEY = { income: { list: INCOME, noun: "income", title: "Income" }, costs: { list: COSTS, noun: "loss", title: "Loss" } };
   const moneyName = (kind, k) => (MONEY[kind].list.find((x) => x[0] === k) || [k, k])[1];
   /* the day actions (LED-21, D-058): income, purchase, reserve, and the next licence's icon: each opens its entry types, a pick swaps in that form */
+  // each menu is grouped into windows (D-073): [key, label, group]; a group shows in the order its first item comes
+  const COST_GRP = { tool: "Tools", upgrade: "Tools", repair: "Tools", house: "Shop and supplies", book: "Shop and supplies", consumable: "Shop and supplies", other: "Shop and supplies" };
   const LOGS = {
-    income: { title: "Log income", items: [["sale", "Sale"], ...INCOME.map(([k, n]) => ["income:" + k, n])] },
-    loss: { title: "Log purchase", items: [["buy", "Stone purchase"], ...COSTS.filter(([k]) => k !== "item").map(([k, n]) => ["costs:" + k, n])] },
-    reserve: { title: "Reserve", items: [["res:dep", "+ Reserve fund deposit"], ["res:wd", "− Reserve fund withdrawal"]] },
+    income: { title: "Log income", items: [["sale", "Sale", "Sales"], ...INCOME.map(([k, n]) => ["income:" + k, n, "Income"])] },
+    loss: { title: "Log purchase", items: [["buy", "Stone purchase", "Stones"], ...COSTS.filter(([k]) => k !== "item").map(([k, n]) => ["costs:" + k, n, COST_GRP[k]])] },
+    reserve: { title: "Reserve", items: [["res:dep", "Deposit into the fund", "Reserve fund"], ["res:wd", "Withdraw from the fund", "Reserve fund"]] },
   };
   /* scripted gifts (LED-23, D.gifts from the extract): money picks fill the income form; stones log a free stone */
   const GIFT = Object.fromEntries(D.gifts.money.map((g) => [g.id, g]));
   const GSTONE = Object.fromEntries(D.gifts.stones.map((g) => [g.id, g]));
-  for (const g of D.gifts.stones) LOGS.income.items.push(["gift:" + g.id, `Free stone: ${g.name}`]);
+  for (const g of D.gifts.stones) LOGS.income.items.push(["gift:" + g.id, g.name, "Free stones"]);
   /* reserve fund (LED-24): starts at D.reserve.start on any difficulty; deposits and withdrawals move money between
      the wallet and the fund, so they change Money now but are neither earned nor spent */
   const RES = { dep: "Reserve fund deposit", wd: "Reserve fund withdrawal" };
@@ -1514,6 +1522,8 @@
       return `<div class="ctl"><label>Seller<select data-bf="seller">${opt(D.sellers.map((s) => [s.id, s.name]), f.seller)}</select></label>`
         + (S.lines.length > 1 ? `<label>Supply line<select data-bf="line">${opt(S.lines.map((l) => [l.id, `${l.name} · ${licShort(l.licence)}`]), f.line)}</select></label>` : "") + `</div>`
         + (ores.length > 1 ? `<div class="ctl"><label>Stone<select data-bf="ore">${opt(ores.map((x) => [x.ore, ORE[x.ore].name]), f.ore)}</select></label></div>` : `<p class="small"><b>${esc(ORE[f.ore].name)}</b></p>`)
+        // D-073: the stone's card opens on top of the form (Back returns with the form as it was) to check what it holds
+        + `<p class="small"><a class="link" href="#/o/${esc(encodeURIComponent(f.ore))}" data-open="o:${esc(f.ore)}">View what this stone holds</a></p>`
         + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-bf="day"></label><label>Price paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.paid)}" data-bf="paid" id="bf-paid"></label></div>`
         + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.weight)}" data-bf="weight"></label>`
         + (hostsOf(f.ore).length ? `<label>Host rock<select data-bf="host">${opt(hostsOf(f.ore).map((x) => [x.id, MIN[x.id].name]), f.host)}</select></label>` : "") + `</div>`
@@ -1554,14 +1564,34 @@
   /* stone card (LED-2..4): the buy, its pieces (added as they come out, D-047), the break-even */
   function stoneLayer(id) {
     const layer = { get title() { const s = stoneOfLed(id); return s ? esc(stoneName(s)) : "Stone"; } };
-    const mOpts = (s, cur) => {
+    const mOpts = (s, cur, p) => {
       const inStone = new Set(s.start ? START.minerals : s.gift && GSTONE[s.gift] ? GSTONE[s.gift].pieces.map((p) => p.mineral) : (ORE[s.ore] ? ORE[s.ore].minerals.concat(ORE[s.ore].bait ? ORE[s.ore].bait.minerals : []) : []).map((g) => g.id));
       // pieces are gems and sold-as-ore stones, plus cullet from a bait copy (it marks the stone as the bait); waste rock and
       // metals are never kept (a saved one stays listed)
       const keep = (m) => gemLike(m) || (isCullet(m.id) && inStone.has(m.id)) || m.id === cur;
       const a = D.minerals.filter((m) => inStone.has(m.id) && keep(m)), b = D.minerals.filter((m) => !inStone.has(m.id) && m.price > 0 && keep(m)).sort((x, y) => x.name.localeCompare(y.name));
-      const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
+      const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : m.id !== cur && full(s, m.id, p) ? " disabled" : ""}>${esc(m.name)}</option>`;
       return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
+    };
+    /* piece limits (D-073): breakage 0-100 %; a weight above 0 and at most the stone's logged weight and the mineral's
+       largest piece in this stone where the size is decoded (sizeEst false); a mineral's piece count at most its maxCount
+       where the count is decoded (countEst false), at the licence held on the buy's day (stoneOf abundance) */
+    const gemAt = (s, mid) => {
+      const o = !s.start && !s.gift && ORE[s.ore], g = o && o.minerals.find((x) => x.id === mid);
+      return g ? buyExpect(s).SA.x(g) : null;
+    };
+    const maxW = (s, p) => { const g = gemAt(s, p.mineral), c = [num(s.weight) || Infinity]; if (g && !g.sizeEst && g.maxPiece) c.push(g.maxPiece); return Math.min(...c); };
+    const maxN = (s, mid) => { const g = gemAt(s, mid); return g && !g.countEst && g.maxCount ? g.maxCount : Infinity; };
+    const countOf = (s, mid, but) => s.pieces.filter((x) => x !== but && x.mineral === mid && x.state !== "scrap").length;
+    const full = (s, mid, but) => countOf(s, mid, but) >= maxN(s, mid);
+    const clampPiece = (s, p, k) => {
+      if (k === "dmg") p.dmg = Math.min(100, Math.max(0, num(p.dmg)));
+      if (k === "weight") { const w = num(p.weight), mx = maxW(s, p); p.weight = w <= 0 ? (p.weight === "" ? "" : 1) : Math.min(w, mx); }
+    };
+    const limTxt = (s, p) => {
+      const mx = maxW(s, p), n = maxN(s, p.mineral), over = countOf(s, p.mineral) > n;
+      const bits = [mx < Infinity ? `up to ${n0(mx)} g` : "", n < Infinity ? `${n === 1 ? "only 1" : "at most " + n} in this stone` : ""].filter(Boolean);
+      return (bits.length ? `<span class="dim">${bits.join(" · ")}</span>` : "") + (over ? ` <span class="warn">more than this stone can hold</span>` : "");
     };
     const valTxt = (p) => { const e = pieceExp(p); return `Rough ${n0(e.raw)}${e.com ? ` · commission ~${n0(e.com)}` : ""}`; };
     // actual money first (LED-4); the projection of the unsold pieces is a guide to how hard the rest is to sell
@@ -1592,18 +1622,18 @@
       for (const p of s.pieces) {
         const m = MIN[p.mineral];
         if (p.state === "stock") {
-          h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral)}</select></label></div>`
-            + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
+          h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label></div>`
+            + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0"${maxW(s, p) < Infinity ? ` max="${maxW(s, p)}"` : ""} step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
             + (m && m.qualityEnabled ? `<label>Quality<select data-pf="quality" data-pid="${esc(p.id)}">${opt(C.qualities.map((q) => [q.id, q.name]), p.quality)}</select></label>` : "")
             // a gem's breakage shares its row with the Quickened toggle (the game rolls quickening per placed gem and doubles
             // rough and cut value, 01_ores.md § Ore value); other pieces keep breakage beside the weight
             + (m && gemLike(m) ? `</div><div class="ctl half">` : "")
             + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label>`
             + (m && gemLike(m) ? `<label class="lg"><input type="checkbox" data-pf="quick" data-pid="${esc(p.id)}"${p.quick ? " checked" : ""}> Quickened</label>` : "") + `</div>`
-            + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>`
+            + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>` + (limTxt(s, p) ? `<div class="small">${limTxt(s, p)}</div>` : "")
             + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button><button class="btn" data-pact="show" data-pid="${esc(p.id)}">Display</button><button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (p.state === "scrap") {
-          h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral)}</select></label>`
+          h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label>`
             + `<label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label></div>`
             + `<div class="small"><span class="bad">Cullet, worth 0</span> · this stone was the bait copy</div>`
             + `<div class="ctl acts"><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
@@ -1640,9 +1670,11 @@
       el.addEventListener("change", (e) => {
         const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
         if (p && t.dataset.df2) { p.disp = Object.assign({}, p.disp, { [t.dataset.df2]: t.dataset.df2 === "day" ? Math.max(1, Math.round(num(t.value)) || 1) : t.value }); persist(); drawOv(true); return; }
+        if (p && (t.dataset.pf === "weight" || t.dataset.pf === "dmg")) { p[t.dataset.pf] = t.value; clampPiece(s, p, t.dataset.pf); persist(); drawOv(true); return; }
         if (!p || (t.tagName !== "SELECT" && t.type !== "checkbox")) return;
         p[t.dataset.pf] = t.type === "checkbox" ? t.checked : t.value;
         if (t.dataset.pf === "mineral" && (isCullet(t.value) || p.state === "scrap")) p.state = isCullet(t.value) ? "scrap" : "stock";
+        if (t.dataset.pf === "mineral") clampPiece(s, p, "weight");
         persist(); drawOv(true);
       });
       el.addEventListener("click", (e) => {
@@ -1657,7 +1689,12 @@
         if (a === "edit") { openOv(buyLayer(s, s.id)); return; }
         if (a === "sell" && p) { openOv(sellLayer(s.id, p.id)); return; }
         if (a === "jewel" && p) { const j = st.led.jewels.find((x) => x.gems.includes(p.id)); if (j) openOv(jewelLayer(j.id)); return; }
-        if (a === "add") { const last = s.pieces[s.pieces.length - 1]; s.pieces.push({ id: uid(), mineral: last ? last.mineral : ((ORE[s.ore] || { minerals: [] }).minerals.find((g) => g.layer === "gem") || D.minerals.find(gemLike)).id, weight: last ? last.weight : 10, quality: last ? last.quality : "Common", dmg: 0, state: "stock" }); }
+        if (a === "add") {
+          const last = s.pieces[s.pieces.length - 1], gems = (ORE[s.ore] || { minerals: [] }).minerals.filter((g) => g.layer === "gem");
+          const mid = last && !full(s, last.mineral) ? last.mineral : ((gems.find((g) => !full(s, g.id)) || gems[0] || D.minerals.find(gemLike)).id);
+          const p2 = { id: uid(), mineral: mid, weight: last ? last.weight : 10, quality: last ? last.quality : "Common", dmg: 0, state: "stock" };
+          clampPiece(s, p2, "weight"); s.pieces.push(p2);
+        }
         if (a === "broken" && p) p.state = "broken";
         if (a === "show" && p) { p.state = "display"; p.disp = { day: dayCount(), form: "raw", cut: st.fc.cut }; }
         if (a === "unshow" && p) { p.state = "stock"; delete p.disp; }
@@ -1774,8 +1811,8 @@
         if (!open.some((S) => S.key === f.stat)) { f.stat = open[0].key; f.level = 0; }
         const lv = upLevel(f.tool, f.stat) + 1;
         if (f.level !== lv) { f.level = lv; upFill(); }
-        const own = new Set(st.led.costs.filter((x) => x.source === "tool").map((x) => x.item)), grp = (list, name) => (list.length ? `<optgroup label="${name}">${opt(list.map((t) => [t.id, t.name]), f.tool)}</optgroup>` : "");
-        return `<div class="ctl"><label>Tool<select data-if="tool">${grp(T.filter((t) => own.has(t.id)), "Bought")}${grp(T.filter((t) => !own.has(t.id)), own.size ? "Other tools" : "Tools")}</select></label></div>`
+        const own = ownTools(), grp = (list, name) => (list.length ? `<optgroup label="${name}">${opt(list.map((t) => [t.id, t.name]), f.tool)}</optgroup>` : "");
+        return `<div class="ctl"><label>Tool<select data-if="tool">${grp(T.filter((t) => own.has(t.id)), "Owned")}${grp(T.filter((t) => !own.has(t.id)), own.size ? "Other tools" : "Tools")}</select></label></div>`
           + `<div class="ctl"><label>Upgrade<select data-if="stat">${opt(open.map((S) => { const c = upLevel(f.tool, S.key); return [S.key, `${S.name} ${S.tiers[c].value} → ${S.tiers[c + 1].value} · ${n0(S.tiers[c + 1].cost)}`]; }), f.stat)}</select></label></div>`
           + upInfo();
       }
@@ -1797,20 +1834,21 @@
       const units = [...new Set(open.map((x) => x.H.u.id))];
       return `<div class="ctl"><label>Upgrade<select data-if="house">${units.map((u) => { const L = open.filter((x) => x.H.u.id === u); return `<optgroup label="${esc(L[0].H.u.name)}">${opt(L.map(({ k, H, t }) => [k, `${H.f.name}${H.f.once ? "" : " " + t.level} · ${n0(t.cost)}`]), f.house)}</optgroup>`; }).join("")}</select></label></div>` + info();
     };
-    // a repair names the tool; tools bought in the ledger come first
+    // a repair names the tool; tools owned (starting or bought in the ledger) come first
     const repairCtl = () => {
-      const own = new Set(st.led.costs.filter((x) => x.source === "tool").map((x) => x.item));
+      const own = ownTools();
       if (!TOOLS.some((t) => t[0] === f.tool)) f.tool = (TOOLS.find((t) => own.has(t[0])) || TOOLS[0])[0];
       const grp = (list, name) => (list.length ? `<optgroup label="${name}">${opt(list, f.tool)}</optgroup>` : "");
-      return `<div class="ctl"><label>Tool<select data-if="tool">${grp(TOOLS.filter((t) => own.has(t[0])), "Bought")}${grp(TOOLS.filter((t) => !own.has(t[0])), own.size ? "Other tools" : "Tools")}</select></label></div>`;
+      return `<div class="ctl"><label>Tool<select data-if="tool">${grp(TOOLS.filter((t) => own.has(t[0])), "Owned")}${grp(TOOLS.filter((t) => !own.has(t[0])), own.size ? "Other tools" : "Tools")}</select></label></div>`;
     };
-    const qty = () => Math.max(1, Math.round(num(f.qty)) || 1);
+    const once = () => { const x = ITEM[f.seller + "|" + f.item]; return !!(x && onceItem(x.g)); };
+    const qty = () => (once() ? 1 : Math.max(1, Math.round(num(f.qty)) || 1));
     const unit = () => { const x = ITEM[f.seller + "|" + f.item]; return x ? F.itemPrice(D.calc, x.g, gameDiff()) : 0; };
     const fill = () => { const x = ITEM[f.seller + "|" + f.item]; if (x) { f.note = x.g.name; f.amount = unit() * qty(); } };
     // goods of the chosen kind open at the licence held on the entry's day; a saved item stays listed
     const goods = () => {
       const L = licAt(Math.max(1, Math.round(num(f.day)) || 1));
-      return D.itemSellers.map((s) => ({ s, gs: s.goods.filter((g) => ITEM_SRC[f.source].includes(g.kind) && (g.licence <= L || (s.id === f.seller && g.id === f.item))) })).filter((x) => x.gs.length);
+      return D.itemSellers.map((s) => ({ s, gs: s.goods.filter((g) => ITEM_SRC[f.source].includes(g.kind) && ((g.licence <= L && !(onceItem(g) && boughtItem(g.id, x0))) || (s.id === f.seller && g.id === f.item))) })).filter((x) => x.gs.length);
     };
     const itemCtl = () => {
       const all = goods();
@@ -1830,7 +1868,7 @@
       : isRepair() ? repairCtl()
         + `<div class="ctl">${dayCtl}<label>Amount paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`
       : isItem() ? itemCtl()
-        + `<div class="ctl"><label>How many<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.qty || 1)}" data-if="qty"></label>${dayCtl}</div>`
+        + `<div class="ctl">${once() ? "" : `<label>How many<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.qty || 1)}" data-if="qty"></label>`}${dayCtl}</div>`
         + `<div class="ctl"><label>Amount paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount" id="mf-amount"></label></div>`
       : `<div class="ctl"><label>What it was<input type="text" maxlength="80" value="${esc(f.note)}" data-if="note" placeholder="Optional"></label></div>`
         + `<div class="ctl">${dayCtl}<label>Amount, if any<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`)
@@ -1911,7 +1949,8 @@
   }
   function logLayer(key, day) {
     const G = LOGS[key];
-    return { title: `${G.title} · day ${day}`, render: () => `<ul class="rows">${G.items.filter(([k]) => !/^gift:/.test(k) || !st.led.stones.some((s) => s.gift === k.slice(5))).map(([k, n]) => row(`data-logpick="${esc(k)}"`, esc(n), "", "")).join("")}</ul>`,
+    const shown = ([k]) => (!/^gift:/.test(k) || !st.led.stones.some((s) => s.gift === k.slice(5))) && !(/^costs:/.test(k) && ITEM_SRC[k.slice(6)] && !itemsLeft(k.slice(6)));
+    return { title: `${G.title} · day ${day}`, render: () => { const L = G.items.filter(shown); return [...new Set(L.map((x) => x[2]))].map((g) => `<div class="win"><div class="title">${esc(g)}</div><ul class="rows menu">${L.filter((x) => x[2] === g).map(([k, n]) => `<li class="row" data-logpick="${esc(k)}"><div class="nm">${esc(n)}</div><span class="go">›</span></li>`).join("")}</ul></div>`).join(""); },
       bind: (el) => el.addEventListener("click", (e) => {
         const b = e.target.closest("[data-logpick]");
         if (!b) return;
