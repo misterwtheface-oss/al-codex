@@ -924,7 +924,10 @@
   const allPieces = () => st.led.stones.flatMap((s) => s.pieces.map((p) => ({ s, p })));
   const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day),
     ...["jewels", "income", "costs", "licences", "reserve"].flatMap((k) => st.led[k].map((x) => x.day)));
-  const BUYERS = [["Commission", "Commission"], ...D.selling.customers.map((c) => [c.id, c.name]), ["Ore", "Ore buyer"], ["Other", "Other buyer"]];
+  const BUYERS = [...D.selling.customers.map((c) => [c.id, c.name]), ["Ore", "Ore buyer"], ["Other", "Other buyer"]];
+  // default buyer per sale form: rough to the Collector, cut (and jewellery) to the Satin-White Lady; old "Commission" records map onto these
+  const custId = (name) => (D.selling.customers.find((c) => c.name === name) || BUYERS[0]).id;
+  const DEF_BUYER = { raw: custId("Collector"), cut: custId("Satin-White Lady") };
   const buyerName = (k) => (BUYERS.find((b) => b[0] === k) || [k, k])[1];
   // money entries that are not a stone or a piece sale: income (LED-11) and losses (LED-20); one form for both
   const INCOME = [["auction", "Auction"], ["event", "Scripted event"], ["other", "Other income"]];
@@ -1642,7 +1645,8 @@
   /* sale of one piece (LED-3) */
   function sellLayer(sid, pid, day) {
     const s = stoneOfLed(sid), p = pieceOf(s, pid), e = pieceExp(Object.assign({}, p, { state: "stock" }));
-    const f = Object.assign({ day: day || dayCount(), buyer: "Commission", form: "raw", cut: st.fc.cut, price: "" }, p.sale || {});
+    const f = Object.assign({ day: day || dayCount(), form: "raw", cut: st.fc.cut, price: "" }, p.sale || {});
+    if (!f.buyer || f.buyer === "Commission") f.buyer = DEF_BUYER[f.form];
     const layer = { title: pieceTag(p) };
     layer.render = () => `<p class="small">Expected: rough ${n0(e.raw)}${e.com ? ` · commission ~${n0(e.com)}` : ""}${f.form === "cut" && e.cut ? ` · cut ${n0(e.cut)}` : ""}</p>`
       + `<div class="ctl"><label>Sold<select data-sf="form">${opt([["raw", "Rough"], ["cut", "Cut"]], f.form)}</select></label>`
@@ -1653,7 +1657,12 @@
     layer.bind = (el) => {
       if (!layer.focused) { layer.focused = true; if (!p.sale) $("#sf-price", el).focus(); }
       el.addEventListener("input", (ev) => { const k = ev.target.dataset.sf; if (k && ev.target.tagName !== "SELECT") f[k] = ev.target.value; });
-      el.addEventListener("change", (ev) => { const k = ev.target.dataset.sf; if (k && ev.target.tagName === "SELECT") { f[k] = ev.target.value; drawOv(true); } });
+      el.addEventListener("change", (ev) => {
+        const k = ev.target.dataset.sf;
+        if (!k || ev.target.tagName !== "SELECT") return;
+        if (k === "form" && f.buyer === DEF_BUYER[f.form]) f.buyer = DEF_BUYER[ev.target.value];   // the default buyer follows the form until picked by hand
+        f[k] = ev.target.value; drawOv(true);
+      });
       el.addEventListener("click", (ev) => {
         const b = ev.target.closest("[data-sact]");
         if (!b) return;
@@ -1668,7 +1677,8 @@
   /* jewellery sale (LED-5): gems picked from stock, metal and its cost, sale; credited back per DQ-11 */
   function jewelLayer(jid, day) {
     const j0 = jid && st.led.jewels.find((x) => x.id === jid);
-    const f = j0 ? JSON.parse(JSON.stringify(j0)) : { day: day || dayCount(), gems: [], metal: (METALS.find((m) => /Silver/.test(m.name)) || METALS[0]).id, metalCost: "", buyer: "Commission", price: "" };
+    const f = j0 ? JSON.parse(JSON.stringify(j0)) : { day: day || dayCount(), gems: [], metal: (METALS.find((m) => /Silver/.test(m.name)) || METALS[0]).id, metalCost: "", buyer: DEF_BUYER.cut, price: "" };
+    if (f.buyer === "Commission") f.buyer = DEF_BUYER.cut;
     const layer = { title: j0 ? "Jewellery sale" : "Log a jewellery sale" };
     const pick = () => allPieces().filter((x) => x.p.state === "stock" || (j0 && j0.gems.includes(x.p.id)));
     const shareTxt = () => {
