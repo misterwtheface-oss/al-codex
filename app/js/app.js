@@ -1685,7 +1685,7 @@
         }
       }
       if (!rs.length) h += `<p class="small dim">No relic logged from this stone.</p>`;
-      return h + `<p><button class="btn" data-ract="add">Add relic</button></p></div>`;
+      return h + `<div class="ctl acts"><button class="btn" data-ract="add">Add relic</button></div></div>`;
     };
     layer.render = () => {
       const s = stoneOfLed(id);
