@@ -134,6 +134,9 @@ for s_ in codex['itemSellers']:
 for t in codex['toolUpgrades']:
     t['icon'] = sh.ver(sh.ship(t['icon'], 'item', os.path.basename(t['icon'])[:-4].lower(), size=64)) if t['icon'] else None
     t.pop('ev', None)
+# house upgrades and display cabinets (LED-39): evidence stays in ev
+for u in codex['houseUpgrades']['units'] + codex['houseUpgrades']['cabinets']:
+    u.pop('ev', None)
 
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',
@@ -171,6 +174,7 @@ data = {
     'reserve': codex['reserve'],
     'toolUpgrades': codex['toolUpgrades'],
     'attraction': codex['attraction'],
+    'houseUpgrades': codex['houseUpgrades'],
     'selling': codex['selling'],
     'talents': tal,
     'ev': codex['ev'],

@@ -109,7 +109,8 @@
   const gi = (m, cls) => `<i class="gi${cls ? " " + cls : ""}" style="--m:url('${abs(FAM[m.family].icon)}');--c:${tint(m.color)}" aria-hidden="true"></i>`;
   const mname = (id) => (MIN[id] ? MIN[id].name : id);
   /* collapsible block (BUY-7): open state kept per key in st.fold, so a re-render keeps what the user opened */
-  const fold = (key, cls, head, body, open) => `<details class="fold ${cls}" data-fold="${esc(key)}"${open || st.fold[key] ? " open" : ""}><summary>${head}<i class="chev" aria-hidden="true"></i></summary><div class="foldb">${body}</div></details>`;
+  // a key starting with "!" opens by default and remembers being closed
+  const fold = (key, cls, head, body, open) => `<details class="fold ${cls}" data-fold="${esc(key)}"${open || !st.fold[key] === (key[0] === "!") ? " open" : ""}><summary>${head}<i class="chev" aria-hidden="true"></i></summary><div class="foldb">${body}</div></details>`;
   const gemTag = (id) => (MIN[id] ? `${gi(MIN[id], "in")}${esc(MIN[id].name)}` : esc(id));
   const mlink = (id) => (MIN[id] ? `${gi(MIN[id], "in")}<a class="link" href="#/m/${encodeURIComponent(id)}" data-open="m:${esc(id)}">${esc(MIN[id].name)}</a>` : esc(id));
   const olink = (id) => `<a class="link" href="#/o/${encodeURIComponent(id)}" data-open="o:${esc(id)}">${esc(ORE[id].name)}</a>`;
@@ -479,9 +480,10 @@
     const val = a && a.valueAvg ? `${n0(a.valueAvg)}${profit != null ? ` <span class="${profit < 0 ? "bad" : "dim"}">(${profit < 0 ? "−" : ""}${n0(Math.abs(profit))} / ${profit < 0 ? "−" : ""}${pct(Math.abs(profit) / a.valueAvg)})</span>` : ""}` : "–";
     const P = baitPair(o), bo = P && P.t ? lineOdds(P.b, l.id) : null;
     const btag = bo == null || o.bait ? "" : `<div class="small warn">${pct(bo)} of stones by this name here are a bait copy</div>`;
+    const cat = new Set(l.catalogue || []);   // BUY-18: gems on the seller's Mineral Catalogue are marked
     return `<div class="stone"><div class="stn"><a class="link" href="#/o/${encodeURIComponent(o.id)}" data-open="o:${esc(o.id)}">${esc(o.name)}</a>${many ? ` <span class="dim small">${pct(x.share)} of line</span>` : ""}${btag}</div>`
       + `<table class="kv"><tr><td>Purchase price</td><td class="n">${cost}</td></tr><tr><td>Contents value</td><td class="n">${val}</td></tr></table>`
-      + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr><td>${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("")}${o.minerals.filter((g) => g.layer === "decoy").map((g) => `<tr><td>${mlink(g.id)} <span class="bad small">decoy</span><div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n"></td><td class="n bad">0</td></tr>`).join("") || (gems.length ? "" : `<tr><td class="dim">No gems</td></tr>`)}</table>`
+      + `<table class="kv"><tr><th>Gem</th><th class="n">Holds it</th><th class="n">Piece</th><th class="n">Rough value</th></tr>${gems.map(({ g, v }) => `<tr${cat.has(g.id) ? ` class="oncat"` : ""}><td>${mlink(g.id)}<div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n">${rangeTxt(g)}${countTxt(g) ? `<div class="small dim">${countTxt(g)} pcs</div>` : ""}</td><td class="n">${v ? n0(v) + bar(v, vmax) : "–"}</td></tr>`).join("")}${o.minerals.filter((g) => g.layer === "decoy").map((g) => `<tr><td>${mlink(g.id)} <span class="bad small">decoy</span><div class="small">${torchTag(g.id, shades)}</div></td><td class="n">${pct(g.chance)}</td><td class="n"></td><td class="n bad">0</td></tr>`).join("") || (gems.length ? "" : `<tr><td class="dim">No gems</td></tr>`)}</table>`
       + (glowHosts.length ? `<p class="small">Host rock: ${glowHosts.map((g) => `${mlink(g.id)} ${torchTag(g.id, shades)}`).join("; ")}</p>` : "") + `</div>`;
   }
   function lineBlock(l, open) {
@@ -492,7 +494,8 @@
       if (m && m.torchVisible) (shades[m.shade] = shades[m.shade] || []).push(id);
     }
     const head = `<span class="lnn">${esc(l.name)}</span>${licBadge(l.licence)}<span class="dim small">${ores.length} stone${ores.length > 1 ? "s" : ""}</span>`;
-    return fold("l:" + l.id, "ln" + (licOn(l.licence) ? "" : " dim"), head, ores.map((x) => stoneBlock(l, x, shades, ores.length > 1)).join(""), open);
+    const key = l.catalogue && l.catalogue.length ? `<p class="small catkey"><i class="catm"></i>on this seller's Mineral Catalogue</p>` : "";
+    return fold("l:" + l.id, "ln" + (licOn(l.licence) ? "" : " dim"), head, key + ores.map((x) => stoneBlock(l, x, shades, ores.length > 1)).join(""), open);
   }
   function sellerCard(id) {
     const s = SELL[id];
@@ -519,7 +522,8 @@
   /* Buying = the sellers only (REV-6, BUY-1 dropped): the search keeps the sellers, lines and stones that can hold a mineral
      whose name matches; matching folds open while a search is on */
   function viewBuy() {
-    return `<div class="ctl"><label>Mineral<input type="search" placeholder="Find a mineral" value="${esc(st.buyQ || "")}" data-buyq autocomplete="off"></label></div>`
+    const q = (st.buyQ || "").trim();
+    return (q ? `<p class="small">Stones that can hold <b>${esc(q)}</b> · <a class="link" href="#" data-buyclear>Show all</a></p>` : "")
       + `<div id="buy-list">${buyBySeller()}</div>`;
   }
   const buyHit = () => { const q = (st.buyQ || "").trim().toLowerCase(); return q ? (o) => o.minerals.some((g) => MIN[g.id] && MIN[g.id].name.toLowerCase().includes(q)) : null; };
@@ -924,7 +928,7 @@
   const buyerName = (k) => (BUYERS.find((b) => b[0] === k) || [k, k])[1];
   // money entries that are not a stone or a piece sale: income (LED-11) and losses (LED-20); one form for both
   const INCOME = [["auction", "Auction"], ["event", "Scripted event"], ["other", "Other income"]];
-  const COSTS = [["tool", "Tool"], ["upgrade", "Tool upgrade"], ["book", "Skill book"], ["consumable", "Consumable"], ["repair", "Repair"], ["item", "Item"], ["other", "Other loss"]];
+  const COSTS = [["tool", "Tool"], ["upgrade", "Tool upgrade"], ["house", "Shop upgrade"], ["book", "Skill book"], ["consumable", "Consumable"], ["repair", "Repair"], ["item", "Item"], ["other", "Other loss"]];
   // item purchases (LED-31): a cost kind -> the item kinds the item sellers stock under it (D.itemSellers, BUY-15)
   const ITEM_SRC = { tool: ["tool", "blueprint"], book: ["book"], consumable: ["consumable", "indulgence"] };
   const ITEM = {};
@@ -937,6 +941,25 @@
   const upStat = (tool, stat) => (TOOLUP[tool] ? TOOLUP[tool].stats.find((x) => x.key === stat) : null);
   const upTier = (x) => { const S = upStat(x.tool, x.stat); return S ? S.tiers[x.level] : null; };
   const upName = (x) => { const S = upStat(x.tool, x.stat), T = upTier(x); return TOOLUP[x.tool] && S ? `${TOOLUP[x.tool].name}: ${S.name} ${T ? T.value : ""}` : "Tool upgrade"; };
+  /* shop upgrades (LED-39, D.houseUpgrades): each house-upgrade field sells its levels in order (next level only, from its
+     licence, once the fields it needs are bought); display cabinets are one-level fields of their own. A field's level =
+     its highest logged level; a free level (the Faceting Table at Silver) counts as owned from its licence */
+  const HOUSE = {};
+  for (const u of D.houseUpgrades.units) for (const f of u.fields) HOUSE[u.id + "|" + f.key] = { u, f };
+  for (const c of D.houseUpgrades.cabinets) HOUSE["cab|" + c.id] = { u: { id: "cab", name: "Display cabinets" }, f: { key: c.id, name: c.name, once: true, tiers: [{ level: 1, cost: c.cost, licence: c.licence, needs: [], materials: [], text: "" }] } };
+  const houses = (key, but) => st.led.costs.filter((x) => x.source === "house" && x.house === key && x !== but);
+  const houseLevel = (key, but) => houses(key, but).reduce((a, x) => Math.max(a, x.level || 0), 0);
+  const houseTier = (x) => (HOUSE[x.house] ? HOUSE[x.house].f.tiers.find((t) => t.level === x.level) : null);
+  const houseName = (x) => { const H = HOUSE[x.house]; return !H ? "Shop upgrade" : H.u.id === "cab" ? H.f.name : `${H.u.name}: ${H.f.name}${H.f.once ? "" : " " + x.level}`; };
+  const houseOwned = (key, day) => { const H = HOUSE[key]; return houseLevel(key) > 0 || !!(H && !H.f.tiers[0].cost && licAt(day) >= H.f.tiers[0].licence); };
+  // an upgrade's day must fall between its previous and next logged level (tool stats and shop upgrades alike)
+  const tierOrder = (list, level, day) => {
+    const prev = list.filter((x) => x.level < level).reduce((a, x) => Math.max(a, x.day), 0), next = list.filter((x) => x.level > level).reduce((a, x) => Math.min(a, x.day), Infinity);
+    return day < prev ? `Level ${level - 1} was logged on day ${prev}; this upgrade comes after it.` : day > next ? `Level ${level + 1} was logged on day ${next}; this upgrade comes before it.` : "";
+  };
+  // every tool for the repair form: the item sellers' tools and the upgradable ones (starting tools included)
+  const TOOLS = (() => { const m = new Map(); for (const s of D.itemSellers) for (const g of s.goods) if (g.kind === "tool") m.set(g.id, g.name); for (const t of D.toolUpgrades) if (!m.has(t.id)) m.set(t.id, t.name); return [...m].sort((a, b) => a[1].localeCompare(b[1])); })();
+  const toolName = (id) => (TOOLS.find((t) => t[0] === id) || [id, "Tool"])[1];
   const matTxt = (T) => (T && T.materials.length ? T.materials.map((m) => `${m.name} ${n0(m.num)}`).join(", ") : "");
   const KIND = Object.fromEntries(ITEM_KINDS.map(([k, , one]) => [k, one]));
   const MONEY = { income: { list: INCOME, noun: "income", title: "Income" }, costs: { list: COSTS, noun: "loss", title: "Loss" } };
@@ -1148,10 +1171,10 @@
     for (const x of L.income.filter((y) => y.day === d))
       items.push(row(`data-ledmoney="income|${esc(x.id)}"`, esc(x.note || moneyName("income", x.source)), `<div class="sub">${esc(moneyName("income", x.source))}</div>`, num(x.amount) ? n0(num(x.amount)) : "", "ok"));
     for (const x of L.costs.filter((y) => y.day === d))
-      items.push(row(`data-ledmoney="costs|${esc(x.id)}"`, esc(x.note || moneyName("costs", x.source)), `<div class="sub">${esc(moneyName("costs", x.source))}${ITEM[x.seller + "|" + x.item] ? ` · ${esc(ITEM[x.seller + "|" + x.item].s.name)}${x.qty > 1 ? ` · ×${x.qty}` : ""}` : ""}${x.source === "upgrade" && matTxt(upTier(x)) ? ` · + ${esc(matTxt(upTier(x)))}` : ""}</div>`, num(x.amount) ? "−" + n0(num(x.amount)) : "", "bad"));
+      items.push(row(`data-ledmoney="costs|${esc(x.id)}"`, esc(x.note || moneyName("costs", x.source)), `<div class="sub">${esc(moneyName("costs", x.source))}${ITEM[x.seller + "|" + x.item] ? ` · ${esc(ITEM[x.seller + "|" + x.item].s.name)}${x.qty > 1 ? ` · ×${x.qty}` : ""}` : ""}${x.source === "upgrade" && matTxt(upTier(x)) ? ` · + ${esc(matTxt(upTier(x)))}` : ""}${x.source === "house" && matTxt(houseTier(x)) ? ` · + ${esc(matTxt(houseTier(x)))}` : ""}</div>`, num(x.amount) ? "−" + n0(num(x.amount)) : "", "bad"));
     for (const x of L.reserve.filter((y) => y.day === d))
       items.push(row(`data-ledres="${esc(x.id)}"`, RES[x.kind], `<div class="sub">fund after: ${n0(reserveAt(d))}</div>`, (x.kind === "dep" ? "−" : "+") + n0(num(x.amount)), "dim"));
-    const acts = [["income", "Log income"], ["loss", "Log purchase"], ["reserve", "Reserve"]], nl = LIC[licAt(d) + 1];
+    const acts = [["income", "Earn"], ["loss", "Buy"], ["reserve", "Reserve"]], nl = LIC[licAt(d) + 1];
     // LED-18: what the day must clear (its dues not counted) so the period's dues are covered
     const P = DC.day[d], r = DC.net[d], made = r ? r.net + (r.dues || 0) : 0;
     const afloat = P && P.afloat ? `<p class="small">To stay afloat: ${n0(P.afloat)} a day <span class="dim">(dues ${n0(P.fee)} on day ${P.bill})</span>${r ? (made < P.afloat ? ` · <span class="warn">short by ${n0(P.afloat - made)}</span>` : ` · <span class="ok">cleared</span>`) : ""}</p>` : "";
@@ -1170,22 +1193,23 @@
     for (const m of mv) if (m.dues && byDay[m.day]) byDay[m.day].dues = (byDay[m.day].dues || 0) + m.dues;
     // LED-26: dues are the last thing a pay day does, so on that day Money now is before the fee, with what can be spent and still pay it
     const payNow = DC.bills.find((x) => x.day === days), held = payNow ? cash + payNow.fee : cash;
-    let h = `<div class="win"><div class="title">Revenue</div><table class="kv"><tr><td>Money now</td><td class="n ${held < 0 ? "bad" : ""}">${n0(held)}</td></tr>`
-      + (payNow ? `<tr><td>Free to spend today</td><td class="n ${cash < 0 ? "bad" : ""}">${n0(cash)}<div class="small dim">keeps ${n0(payNow.fee)} for tonight's dues</div></td></tr>` : "")
-      + `<tr><td>Reserve fund</td><td class="n">${n0(resNow)}</td></tr>`
+    // Money now stays pinned under the header while the ledger scrolls; Revenue and Shop Allure fold away
+    let h = `<div class="moneybar"><span>Money now</span><b class="${held < 0 ? "bad" : ""}">${n0(held)}</b>`
+      + (payNow ? `<span class="small dim">free <b class="${cash < 0 ? "bad" : ""}">${n0(cash)}</b> · keeps ${n0(payNow.fee)} for dues</span>` : "") + `</div>`;
+    h += fold("!led:rev", "win lw", `<div class="title">Revenue</div><span class="small dim fsum">net ${signed(N.total)}</span>`, `<table class="kv"><tr><td>Reserve fund</td><td class="n">${n0(resNow)}</td></tr>`
       + `<tr><td>Earned</td><td class="n">${n0(earned)}</td></tr><tr><td>Spent</td><td class="n">${n0(spent)}</td></tr>`
       + `<tr><td>Net over ${days} day${days > 1 ? "s" : ""}</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total)}</td></tr>`
       + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
       + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? ` <span class="small dim">dues ${n0(du.fee)}</span>` : ""}</td></tr>`
-      + (next ? `<tr><td>Next dues</td><td class="n">${n0(next.fee)} <span class="small dim">day ${next.day}</span></td></tr>` : "") + `</table></div>`;
+      + (next ? `<tr><td>Next dues</td><td class="n">${n0(next.fee)} <span class="small dim">day ${next.day}</span></td></tr>` : "") + `</table>`);
     // LED-38: Shop Allure from the displayed pieces; its level adds guests and a sale bonus, and licences from 3 ask an Allure to register
     const al = allureAt(days), AL = allureLevel(al), ALn = D.attraction.levels.find((l) => l.need > al), nextLic = LIC[licAt(days) + 1], needLic = nextLic && D.attraction.licence[nextLic.level];
-    h += `<div class="win"><div class="title">Shop Allure</div><table class="kv"><tr><td>On display</td><td class="n">${n0(al)}<div class="small dim">level ${AL.level}${AL.guests ? ` · +${AL.guests} guest${AL.guests > 1 ? "s" : ""} a day` : ""}${AL.sellBonus ? ` · +${pct(AL.sellBonus)} sale price` : ""}</div></td></tr>`
+    h += fold("!led:allure", "win lw", `<div class="title">Shop Allure</div><span class="small dim fsum">${n0(al)} · level ${AL.level}</span>`, `<table class="kv"><tr><td>On display</td><td class="n">${n0(al)}<div class="small dim">level ${AL.level}${AL.guests ? ` · +${AL.guests} guest${AL.guests > 1 ? "s" : ""} a day` : ""}${AL.sellBonus ? ` · +${pct(AL.sellBonus)} sale price` : ""}</div></td></tr>`
       + (ALn ? `<tr><td>Next level</td><td class="n">${n0(ALn.need)} <span class="small dim">${n0(ALn.need - al)} more</span></td></tr>` : "")
       + (needLic ? `<tr><td>${licBadge(nextLic.level)} asks</td><td class="n ${al < needLic ? "warn" : "ok"}">${n0(needLic)}${al < needLic ? ` <span class="small dim">${n0(needLic - al)} more</span>` : ""}</td></tr>` : "") + `</table>`
       + (shown().length ? `<ul class="rows">${shown().map(({ s, p }) => row(`data-ledstone="${esc(s.id)}"`, pieceTag(p), `<div class="sub">${(p.disp || {}).form === "cut" ? "cut" : "rough"} · from ${esc(stoneName(s))} · since day ${(p.disp || {}).day || 1}</div>`, n0(pieceAllure(p)))).join("")}</ul>`
-        : `<p class="small dim">Nothing on display. Put a piece on display from its stone.</p>`) + `</div>`;
-    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage inventory</button><button class="btn" data-led="trends">View trends</button></div>`;
+        : `<p class="small dim">Nothing on display. Put a piece on display from its stone.</p>`));
+    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage stock</button><button class="btn" data-led="trends">View trends</button></div>`;
     let run = 0;
     const tot = {};
     for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
@@ -1196,7 +1220,7 @@
     }
     h += `<div class="win"><div class="title">This game</div><div class="ctl"><label>Difficulty<select data-leddiff>${opt(DIFF.order.map((k) => [k, k]), gameDiff())}</select></label></div>`
       + `<label class="lg"><input type="checkbox" data-ledfollow${st.followLed ? " checked" : ""}> Use the ledger's licence in every tab</label>`
-      + `<div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length || L.income.length || L.costs.length || L.licences.length || L.reserve.length ? "" : " disabled"}>Export the ledger</button><button class="btn" data-led="import">Import a ledger</button><button class="btn" data-led="clear">${ledArm ? "Tap again to clear" : "Clear the ledger"}</button></div><p class="small dim">Kept in this browser only.</p></div>`;
+      + `<div class="ctl"><button class="btn" data-led="export"${L.stones.length || L.jewels.length || L.income.length || L.costs.length || L.licences.length || L.reserve.length ? "" : " disabled"}>Export</button><button class="btn" data-led="import">Import</button><button class="btn" data-led="clear">${ledArm ? "Tap to confirm" : "Clear"}</button></div><p class="small dim">Kept in this browser only.</p></div>`;
     return h;
   }
 
@@ -1356,7 +1380,7 @@
   function pickSaleLayer(day) {
     const stock = allPieces().filter((x) => x.p.state === "stock").sort((a, b) => b.s.day - a.s.day);
     return { title: `Log a sale · day ${day}`, render: () => (stock.length
-      ? `<p><button class="btn" data-pick="jewel">Sell gems as jewellery</button></p><ul class="rows">${stock.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, pieceTag(p), `<div class="sub">${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(e.raw)}<div class="small dim">${e.com ? `commission ~${n0(e.com)}` : "rough"}</div>`); }).join("")}</ul>`
+      ? `<p><button class="btn" data-pick="jewel">Make jewellery</button></p><ul class="rows">${stock.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, pieceTag(p), `<div class="sub">${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(e.raw)}<div class="small dim">${e.com ? `commission ~${n0(e.com)}` : "rough"}</div>`); }).join("")}</ul>`
       : `<p class="dim">Nothing in stock.</p>`),
     bind: (el) => el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-pick]");
@@ -1381,7 +1405,7 @@
       + `<label>New licence<select data-df="licence">${opt(LIC_OPTS(), f.licence)}</select></label></div>`
       + `<p class="small dim">${duesTxt()}</p>`
       + (D.attraction.licence[f.licence] ? (() => { const need = D.attraction.licence[f.licence], have = allureAt(Math.max(1, Math.round(num(f.day)) || 1)); return `<p class="small">Registering asks ${n0(need)} Shop Allure; on display that day: <span class="${have < need ? "warn" : "ok"}">${n0(have)}</span></p>`; })() : "")
-      + `<div class="ctl"><button class="btn" data-dact="save">${x0 ? "Save" : "Log the upgrade"}</button>${x0 ? `<button class="btn" data-dact="del">${layer.arm ? "Tap again to delete" : "Delete"}</button>` : ""}</div>`;
+      + `<div class="ctl"><button class="btn" data-dact="save">${x0 ? "Save" : "Log"}</button>${x0 ? `<button class="btn" data-dact="del">${layer.arm ? "Confirm" : "Delete"}</button>` : ""}</div>`;
     layer.bind = (el) => {
       el.addEventListener("input", (e) => { const k = e.target.dataset.df; if (k && e.target.tagName !== "SELECT") f[k] = e.target.value; });
       el.addEventListener("change", (e) => { const k = e.target.dataset.df; if (k) { f[k] = +e.target.value; drawOv(true); } });
@@ -1444,7 +1468,7 @@
         + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.weight)}" data-bf="weight"></label>`
         + (hostsOf(f.ore).length ? `<label>Host rock<select data-bf="host">${opt(hostsOf(f.ore).map((x) => [x.id, MIN[x.id].name]), f.host)}</select></label>` : "") + `</div>`
         + `<div id="bf-ex">${exTxt()}</div>`
-        + `<div class="ctl"><button class="btn" data-bact="save">${editId ? "Save the purchase" : "Log the purchase"}</button>${editId ? `<button class="btn" data-bact="del">${layer.arm ? "Tap again to delete the stone" : "Delete the stone"}</button>` : ""}</div>`;
+        + `<div class="ctl"><button class="btn" data-bact="save">${editId ? "Save" : "Log"}</button>${editId ? `<button class="btn" data-bact="del">${layer.arm ? "Confirm" : "Delete"}</button>` : ""}</div>`;
     };
     layer.bind = (el) => {
       if (!editId && !layer.focused) { layer.focused = true; const p = $("#bf-paid", el); if (p) p.focus(); }
@@ -1506,13 +1530,13 @@
       const s = stoneOfLed(id);
       if (!s) return `<p class="dim">This stone is no longer in the ledger.</p>`;
       const E = buyExpect(s), cr = credits(), G = s.gift && GSTONE[s.gift];
-      let h = G ? `<div class="win"><div class="title">Free stone</div><p class="small">${esc(G.when)}, day ${s.day}. ${esc(G.note)}.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
-        : s.start ? `<div class="win"><div class="title">Starting stock</div><p class="small">Given free at the start of the game; every game holds the same pieces.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
+      let h = G ? `<div class="win"><div class="title">Free stone</div><p class="small">${esc(G.when)}, day ${s.day}. ${esc(G.note)}.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Confirm" : "Delete"}</button></p></div>`
+        : s.start ? `<div class="win"><div class="title">Starting stock</div><p class="small">Given free at the start of the game; every game holds the same pieces.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Confirm" : "Delete"}</button></p></div>`
         : `<div class="win"><div class="title">The purchase</div><table class="kv"><tr><td>Day</td><td class="n">${s.day}</td></tr><tr><td>From</td><td class="n">${esc(sellerTxt(s))}</td></tr>`
         + `<tr><td>Licence</td><td class="n">${esc(licShort(licAt(s.day)))} · ${esc(gameDiff())}</td></tr>`
         + (stoneTag(s) ? `<tr><td>Stone</td><td class="n">${esc(stoneTag(s))}</td></tr>` : "")
         + `<tr><td>Paid</td><td class="n">${n0(num(s.paid))}${E && E.avg != null ? `<div class="small dim">expected ${n0(E.avg)} (${n0(E.min)}–${n0(E.max)})</div>` : ""}</td></tr></table>`
-        + `<p><button class="btn" data-pact="edit">Edit the purchase</button></p></div>`;
+        + `<p><button class="btn" data-pact="edit">Edit purchase</button></p></div>`;
       h += `<div class="win"><div class="title">Pieces</div>`;
       for (const p of s.pieces) {
         const m = MIN[p.mineral];
@@ -1526,7 +1550,7 @@
             + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label>`
             + (m && gemLike(m) ? `<label class="lg"><input type="checkbox" data-pf="quick" data-pid="${esc(p.id)}"${p.quick ? " checked" : ""}> Quickened</label>` : "") + `</div>`
             + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>`
-            + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button><button class="btn" data-pact="show" data-pid="${esc(p.id)}">Put on display</button><button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Tap again to delete" : "Delete"}</button></div></div>`;
+            + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button><button class="btn" data-pact="show" data-pid="${esc(p.id)}">Display</button><button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (p.state === "display") {
           // LED-38: shown rough or cut (the cut's price feeds the Allure); off display puts it back in the sellable pool
           const e = pieceExp(Object.assign({}, p, { state: "stock" })), d = p.disp || {};
@@ -1534,17 +1558,17 @@
             + `<div class="ctl"><label>Shown<select data-df2="form" data-pid="${esc(p.id)}">${opt([["raw", "Rough"]].concat(e.cutItem ? [["cut", "Cut"]] : []), e.cutItem ? d.form || "raw" : "raw")}</select></label>`
             + (d.form === "cut" && e.cutItem ? `<label>Cut<select data-df2="cut" data-pid="${esc(p.id)}">${opt(C.cuts.map((c) => [c.id, c.name]), d.cut || st.fc.cut)}</select></label>` : "")
             + `<label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(d.day || 1)}" data-df2="day" data-pid="${esc(p.id)}"></label></div>`
-            + `<div class="ctl acts"><button class="btn" data-pact="unshow" data-pid="${esc(p.id)}">Take off display</button><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button></div></div>`;
+            + `<div class="ctl acts"><button class="btn" data-pact="unshow" data-pid="${esc(p.id)}">Take down</button><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button></div></div>`;
         } else {
           const st2 = p.state === "sold" && p.sale ? `Sold ${p.sale.form === "cut" ? `cut${CUT[p.sale.cut] ? " (" + esc(CUT[p.sale.cut].name) + ")" : ""}` : "rough"} for <b>${n0(num(p.sale.price))}</b> ${p.sale.buyer === "Commission" ? "for a commission" : "to " + esc(buyerName(p.sale.buyer))}, day ${p.sale.day}`
             : p.state === "jewel" ? `In jewellery · credited <b>${n0(cr[p.id] || 0)}</b>` : `<span class="bad">Broken or lost</span> · counts 0`;
-          const acts = p.state === "sold" ? `<button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Edit the sale</button>`
-            : p.state === "broken" ? `<button class="btn" data-pact="restore" data-pid="${esc(p.id)}">Put back in stock</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Tap again to delete" : "Delete"}</button>`
-            : `<button class="btn" data-pact="jewel" data-pid="${esc(p.id)}">Open the jewellery sale</button>`;
+          const acts = p.state === "sold" ? `<button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Edit sale</button>`
+            : p.state === "broken" ? `<button class="btn" data-pact="restore" data-pid="${esc(p.id)}">Restock</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button>`
+            : `<button class="btn" data-pact="jewel" data-pid="${esc(p.id)}">Open sale</button>`;
           h += `<div class="stone${p.state === "broken" ? " dim" : ""}"><div class="stn">${pieceTag(p)}</div><div class="small">${st2}</div><div class="ctl acts">${acts}</div></div>`;
         }
       }
-      h += `<p><button class="btn" data-pact="add">Add a piece</button></p></div>`;
+      h += `<p><button class="btn" data-pact="add">Add piece</button></p></div>`;
       h += `<div class="win"><div class="title">Result</div><div id="be-out">${beTxt(s)}</div></div>`;
       return h;
     };
@@ -1600,7 +1624,7 @@
       + (f.form === "cut" ? `<label>Cut<select data-sf="cut">${opt(C.cuts.map((c) => [c.id, c.name]), f.cut)}</select></label>` : "") + `</div>`
       + `<div class="ctl"><label>Sold to<select data-sf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
       + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-sf="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-sf="price" id="sf-price"></label></div>`
-      + `<div class="ctl"><button class="btn" data-sact="save">${p.sale ? "Save the sale" : "Log the sale"}</button>${p.sale ? `<button class="btn" data-sact="undo">Undo the sale</button>` : ""}</div>`;
+      + `<div class="ctl"><button class="btn" data-sact="save">${p.sale ? "Save" : "Log"}</button>${p.sale ? `<button class="btn" data-sact="undo">Undo</button>` : ""}</div>`;
     layer.bind = (el) => {
       if (!layer.focused) { layer.focused = true; if (!p.sale) $("#sf-price", el).focus(); }
       el.addEventListener("input", (ev) => { const k = ev.target.dataset.sf; if (k && ev.target.tagName !== "SELECT") f[k] = ev.target.value; });
@@ -1633,7 +1657,7 @@
       + `<div class="ctl"><label>Sold to<select data-jf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
       + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-jf="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-jf="price"></label></div>`
       + `<div id="jf-sh">${shareTxt()}</div></div>`
-      + `<div class="ctl"><button class="btn" data-jact="save"${f.gems.length ? "" : " disabled"}>${j0 ? "Save the sale" : "Log the sale"}</button>${j0 ? `<button class="btn" data-jact="del">${layer.arm ? "Tap again to delete" : "Delete the sale"}</button>` : ""}</div>`;
+      + `<div class="ctl"><button class="btn" data-jact="save"${f.gems.length ? "" : " disabled"}>${j0 ? "Save" : "Log"}</button>${j0 ? `<button class="btn" data-jact="del">${layer.arm ? "Confirm" : "Delete"}</button>` : ""}</div>`;
     layer.bind = (el) => {
       el.addEventListener("input", (e) => { const k = e.target.dataset.jf; if (k && e.target.tagName !== "SELECT") { f[k] = e.target.value; $("#jf-sh", el).innerHTML = shareTxt(); } });
       el.addEventListener("change", (e) => {
@@ -1666,17 +1690,16 @@
     // LED-31: a tool / skill book / consumable is bought from an item seller; the form picks the item and fills the price
     const isItem = () => kind === "costs" && !!ITEM_SRC[f.source];
     const isUp = () => kind === "costs" && f.source === "upgrade";
-    const noun = () => (isUp() ? "upgrade" : isItem() ? "purchase" : M.noun);
-    const layer = { get title() { return x0 ? (isUp() ? "Tool upgrade" : isItem() ? "Purchase" : M.title) : "Log " + (kind === "costs" ? (isUp() ? "an " : "a ") + noun() : "income"); } };
+    const isHouse = () => kind === "costs" && f.source === "house";
+    const isRepair = () => kind === "costs" && f.source === "repair";
+    const noun = () => (isUp() || isHouse() ? "upgrade" : isItem() ? "purchase" : isRepair() ? "repair" : M.noun);
+    const layer = { get title() { return x0 ? (isUp() ? "Tool upgrade" : isHouse() ? "Shop upgrade" : isItem() ? "Purchase" : isRepair() ? "Repair" : M.title) : "Log " + (kind === "costs" ? (/^[aeiou]/.test(noun()) ? "an " : "a ") + noun() : "income"); } };
     // LED-37: only the next tier of each stat is on offer; a saved upgrade keeps its tool, stat and level (the order stays logical)
-    const fixed = () => !!(x0 && x0.source === "upgrade" && TOOLUP[x0.tool]);
+    const fixed = () => !!(x0 && ((x0.source === "upgrade" && TOOLUP[x0.tool]) || (x0.source === "house" && HOUSE[x0.house])));
     const upFill = () => { const T = upTier(f); f.amount = T ? T.cost : ""; f.note = upName(f); };
     const upTools = () => D.toolUpgrades.filter((t) => t.stats.some((S) => upLevel(t.id, S.key, x0) < S.tiers.length - 1));
-    const upOrder = () => {   // the day must fall between the stat's previous and next logged tier
-      const d = Math.max(1, Math.round(num(f.day)) || 1), L = ups(f.tool, f.stat, x0);
-      const prev = L.filter((x) => x.level < f.level).reduce((a, x) => Math.max(a, x.day), 0), next = L.filter((x) => x.level > f.level).reduce((a, x) => Math.min(a, x.day), Infinity);
-      return d < prev ? `Level ${f.level - 1} was logged on day ${prev}; this upgrade comes after it.` : d > next ? `Level ${f.level + 1} was logged on day ${next}; this upgrade comes before it.` : "";
-    };
+    const fDay = () => Math.max(1, Math.round(num(f.day)) || 1);
+    const upOrder = () => tierOrder(isHouse() ? houses(f.house, x0) : ups(f.tool, f.stat, x0), f.level, fDay());
     const upCtl = () => {
       if (!fixed()) {
         const T = upTools();
@@ -1694,7 +1717,28 @@
       return `<p>${esc(upName(f))}</p>` + upInfo();
     };
     const upInfo = () => { const S = upStat(f.tool, f.stat), T = upTier(f); return S && T ? `<p class="small dim">Level ${f.level} of ${S.tiers.length - 1} · ${n0(T.cost)}${matTxt(T) ? ` + ${esc(matTxt(T))}` : ""}</p>` : ""; };
-    const later = () => fixed() && ups(x0.tool, x0.stat, x0).some((x) => x.level > x0.level);
+    const later = () => fixed() && (x0.source === "house" ? houses(x0.house, x0) : ups(x0.tool, x0.stat, x0)).some((x) => x.level > x0.level);
+    // LED-39: the next level of each open shop upgrade, grouped by facility
+    const houseCtl = () => {
+      const info = () => { const T = houseTier(f); return T && (T.text || T.materials.length) ? `<p class="small dim">${esc(T.text)}${matTxt(T) ? `${T.text ? " · " : ""}+ ${esc(matTxt(T))}` : ""}</p>` : ""; };
+      if (fixed()) return `<p>${esc(houseName(f))}</p>` + info();
+      const d = fDay(), open = Object.keys(HOUSE).map((k) => ({ k, H: HOUSE[k], t: HOUSE[k].f.tiers.find((t) => t.level > houseLevel(k)) }))
+        .filter(({ t }) => t && t.cost && licAt(d) >= t.licence && t.needs.every((n) => houseOwned(n, d)));
+      if (!open.length) return `<p class="small dim">No shop upgrade is open at the licence held that day.</p>`;
+      open.sort((x, y) => !!x.H.u.hidden - !!y.H.u.hidden);   // the steles the story reveals come last
+      let o = open.find((x) => x.k === f.house);
+      if (!o) { o = open[0]; f.house = o.k; f.level = 0; }
+      if (f.level !== o.t.level) { f.level = o.t.level; f.amount = o.t.cost; f.note = houseName(f); }
+      const units = [...new Set(open.map((x) => x.H.u.id))];
+      return `<div class="ctl"><label>Upgrade<select data-if="house">${units.map((u) => { const L = open.filter((x) => x.H.u.id === u); return `<optgroup label="${esc(L[0].H.u.name)}">${opt(L.map(({ k, H, t }) => [k, `${H.f.name}${H.f.once ? "" : " " + t.level} · ${n0(t.cost)}`]), f.house)}</optgroup>`; }).join("")}</select></label></div>` + info();
+    };
+    // a repair names the tool; tools bought in the ledger come first
+    const repairCtl = () => {
+      const own = new Set(st.led.costs.filter((x) => x.source === "tool").map((x) => x.item));
+      if (!TOOLS.some((t) => t[0] === f.tool)) f.tool = (TOOLS.find((t) => own.has(t[0])) || TOOLS[0])[0];
+      const grp = (list, name) => (list.length ? `<optgroup label="${name}">${opt(list, f.tool)}</optgroup>` : "");
+      return `<div class="ctl"><label>Tool<select data-if="tool">${grp(TOOLS.filter((t) => own.has(t[0])), "Bought")}${grp(TOOLS.filter((t) => !own.has(t[0])), own.size ? "Other tools" : "Tools")}</select></label></div>`;
+    };
     const qty = () => Math.max(1, Math.round(num(f.qty)) || 1);
     const unit = () => { const x = ITEM[f.seller + "|" + f.item]; return x ? F.itemPrice(D.calc, x.g, gameDiff()) : 0; };
     const fill = () => { const x = ITEM[f.seller + "|" + f.item]; if (x) { f.note = x.g.name; f.amount = unit() * qty(); } };
@@ -1715,16 +1759,19 @@
       + (GIFT[f.gift] ? `<p class="small dim">${esc(GIFT[f.gift].when)}${GIFT[f.gift].note ? `; ${esc(GIFT[f.gift].note)}` : ""}</p>` : "") : "");
     const dayCtl = `<label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-if="day"></label>`;
     layer.render = () => (fixed() ? "" : `<div class="ctl"><label>${kind === "costs" ? "Kind" : "Source"}<select data-if="source">${opt(M.list, f.source)}</select></label></div>`) + gifts()
-      + (isUp() ? upCtl()
+      + (isUp() || isHouse() ? (isUp() ? upCtl() : houseCtl())
         + `<div class="ctl">${dayCtl}<label>Amount paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`
         + (upOrder() ? `<p class="small warn">${esc(upOrder())}</p>` : "")
+      : isRepair() ? repairCtl()
+        + `<div class="ctl">${dayCtl}<label>Amount paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`
       : isItem() ? itemCtl()
         + `<div class="ctl"><label>How many<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.qty || 1)}" data-if="qty"></label>${dayCtl}</div>`
         + `<div class="ctl"><label>Amount paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount" id="mf-amount"></label></div>`
       : `<div class="ctl"><label>What it was<input type="text" maxlength="80" value="${esc(f.note)}" data-if="note" placeholder="Optional"></label></div>`
         + `<div class="ctl">${dayCtl}<label>Amount, if any<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-if="amount"></label></div>`)
-      + `<div class="ctl"><button class="btn" data-iact2="save"${isUp() && (upOrder() || !upTier(f)) ? " disabled" : ""}>${(x0 ? "Save the " : "Log the ") + noun()}</button>`
-      + `${x0 ? `<button class="btn" data-iact2="del"${later() ? " disabled" : ""}>${later() ? "Delete the later levels first" : layer.arm ? "Tap again to delete" : "Delete the " + noun()}</button>` : ""}</div>`;
+      + `<div class="ctl"><button class="btn" data-iact2="save"${(isUp() && (upOrder() || !upTier(f))) || (isHouse() && (upOrder() || !houseTier(f))) ? " disabled" : ""}>${x0 ? "Save" : "Log"}</button>`
+      + `${x0 ? `<button class="btn" data-iact2="del"${later() ? " disabled" : ""}>${layer.arm ? "Confirm" : "Delete"}</button>` : ""}</div>`
+      + (later() ? `<p class="small dim">Delete the later levels first.</p>` : "");
     layer.bind = (el) => {
       el.addEventListener("input", (e) => {
         const k = e.target.dataset.if;
@@ -1737,11 +1784,13 @@
         if (!k) return;
         if (k === "pick") { [f.seller, f.item] = e.target.value.split("|"); fill(); drawOv(true); return; }
         if (k === "tool" || k === "stat") { f[k] = e.target.value; if (k === "tool") f.stat = ""; f.level = 0; drawOv(true); return; }
+        if (k === "house") { f.house = e.target.value; f.level = 0; drawOv(true); return; }
         f[k] = e.target.value;
         if (k === "gift" && GIFT[f.gift]) { f.amount = GIFT[f.gift].amount; f.note = GIFT[f.gift].who; }
         if (k === "source") { if (ITEM[f.seller + "|" + f.item]) f.note = ""; f.seller = f.item = ""; if (!isItem()) f.amount = ""; }
-        if (k === "source" && isUp()) { f.tool = f.stat = ""; f.level = 0; }
-        if (k === "gift" || k === "source" || (k === "day" && (isItem() || isUp()))) drawOv(true);
+        if (k === "source" && (isUp() || isRepair())) { f.tool = f.stat = ""; f.level = 0; }
+        if (k === "source" && isHouse()) { f.house = ""; f.level = 0; }
+        if (k === "gift" || k === "source" || (k === "day" && (isItem() || isUp() || isHouse()))) drawOv(true);
       });
       el.addEventListener("click", (e) => {
         const b = e.target.closest("[data-iact2]");
@@ -1755,6 +1804,8 @@
           if (kind === "income") rec.gift = f.source === "event" && GIFT[f.gift] ? f.gift : "";
           if (kind === "costs") Object.assign(rec, isItem() && ITEM[f.seller + "|" + f.item] ? { seller: f.seller, item: f.item, qty: qty() } : { seller: "", item: "", qty: 0 });
           if (kind === "costs") Object.assign(rec, isUp() && upTier(f) ? { tool: f.tool, stat: f.stat, level: f.level, note: upName(f) } : { tool: "", stat: "", level: 0 });
+          if (kind === "costs") Object.assign(rec, isHouse() && houseTier(f) ? { house: f.house, level: f.level, note: houseName(f) } : { house: "" });
+          if (isRepair()) Object.assign(rec, { tool: f.tool, note: "Repair: " + toolName(f.tool) });
           if (x0) Object.assign(x0, rec); else st.led[kind].push(Object.assign({ id: uid() }, rec));
         }
         persist(); closeOv();
@@ -1774,7 +1825,7 @@
     };
     layer.render = () => `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-rf="day"></label><label>Amount<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.amount)}" data-rf="amount"></label></div>`
       + `<p class="small dim">${f.kind === "dep" ? "Money held" : "In the fund"} that day: ${n0(room())}</p>`
-      + `<div class="ctl"><button class="btn" data-ract="save">${x0 ? "Save" : "Log it"}</button>${x0 ? `<button class="btn" data-ract="del">${layer.arm ? "Tap again to delete" : "Delete"}</button>` : ""}</div>`;
+      + `<div class="ctl"><button class="btn" data-ract="save">${x0 ? "Save" : "Log"}</button>${x0 ? `<button class="btn" data-ract="del">${layer.arm ? "Confirm" : "Delete"}</button>` : ""}</div>`;
     layer.bind = (el) => {
       el.addEventListener("input", (e) => { const k = e.target.dataset.rf; if (k) f[k] = e.target.value; });
       el.addEventListener("change", (e) => { if (e.target.dataset.rf === "day") drawOv(true); });
@@ -1826,7 +1877,7 @@
   function importLayer(data, err) {
     return { title: "Import a ledger", render: () => (err ? `<p class="bad">${esc(err)}</p>`
       : `<p>The file holds ${data.stones.length} stone${data.stones.length === 1 ? "" : "s"} and ${data.jewels.length} jewellery sale${data.jewels.length === 1 ? "" : "s"} and ${data.income.length + data.costs.length} other money entr${data.income.length + data.costs.length === 1 ? "y" : "ies"}.</p>`
-        + `<div class="ctl"><button class="btn" data-iact="merge">Merge into my ledger</button><button class="btn" data-iact="replace">Replace my ledger</button></div>`),
+        + `<div class="ctl"><button class="btn" data-iact="merge">Merge</button><button class="btn" data-iact="replace">Replace</button></div>`),
     bind: (el) => el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-iact]");
       if (!b) return;
@@ -1883,7 +1934,6 @@
   /* ---------------------------------------------------------------- events */
   main.addEventListener("input", (e) => {
     const t = e.target;
-    if (t.dataset.buyq != null) { st.buyQ = t.value; persist(); $("#buy-list").innerHTML = buyBySeller(); }
   });
 
   main.addEventListener("change", (e) => {
@@ -1902,8 +1952,10 @@
   });
   document.addEventListener("toggle", (e) => {
     const d = e.target;
-    if (!d.dataset || !d.dataset.fold || !!st.fold[d.dataset.fold] === d.open) return;
-    if (d.open) st.fold[d.dataset.fold] = 1; else delete st.fold[d.dataset.fold];
+    if (!d.dataset || !d.dataset.fold) return;
+    const k = d.dataset.fold, on = d.open !== (k[0] === "!");
+    if (!!st.fold[k] === on) return;
+    if (on) st.fold[k] = 1; else delete st.fold[k];
     persist();
   }, true);
   main.addEventListener("click", (e) => {
@@ -1925,6 +1977,10 @@
     const on = a.dataset.foldall === "1";
     main.querySelectorAll("details.sel").forEach((d) => { d.open = on; });
   });
+  main.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-buyclear]")) return;
+    e.preventDefault(); st.buyQ = ""; persist(); render();
+  });
   document.addEventListener("click", (e) => {
     const a = e.target.closest("[data-buy]");
     if (!a) return;
@@ -1934,6 +1990,10 @@
     if (stack.length) { closeAll(); setTimeout(go, 50); } else go();
   });
   addEventListener("hashchange", () => { if (!stack.length) route(); });
+  // the ledger's pinned Money now bar sits right under the sticky header, whatever its height
+  const topEl = $("#top"), setTop = () => document.documentElement.style.setProperty("--toph", topEl.offsetHeight + "px");
+  if (window.ResizeObserver) new ResizeObserver(setTop).observe(topEl); else addEventListener("resize", setTop);
+  setTop();
 
   /* licence tiers (BUY-3) and difficulty (BUY-14) */
   $("#lic").addEventListener("click", () => openOv({

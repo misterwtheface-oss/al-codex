@@ -269,3 +269,23 @@ table.kv td .sw { margin-right: 7px; vertical-align: 0; }
 .hbt i { position: absolute; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
 .hbt i.n { border-radius: 4px 0 0 4px; }
 .hb .val { text-align: right; white-space: nowrap; }
+
+/* ledger: Money now pinned under the header (--toph = header height, set by app.js); Revenue / Shop Allure fold */
+.moneybar { position: sticky; top: var(--toph, 0px); z-index: 15; display: flex; align-items: baseline; gap: 10px; margin: 0 -10px; padding: 8px 14px; background: #000; border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; color: var(--al-head); }
+.moneybar > b { font-size: 18px; color: var(--al-val); font-variant-numeric: tabular-nums; }
+.moneybar > b.bad { color: var(--bad); }
+.moneybar .small { margin-left: auto; }
+details.lw > summary { flex-wrap: wrap; row-gap: 0; }
+details.lw > summary .title { flex: 1 1 100%; margin-bottom: 2px; }
+details.lw > summary .fsum { flex: 1; text-align: center; }
+details.lw[open] > summary .fsum { display: none; }
+details.lw > summary > .chev { position: absolute; right: 2px; top: 6px; }
+details.lw > summary { position: relative; }
+/* button rows stay on one line: buttons share the width and shrink before they wrap */
+.ctl:not(:has(label)):has(> .btn) { flex-wrap: nowrap; gap: 6px; }
+.ctl:not(:has(label)) > .btn { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; padding-right: 6px; }
+.ctl:not(:has(label)) > .btn.licup { flex: 0 0 auto; }
+/* Buying (BUY-18): gems on the seller's Mineral Catalogue */
+tr.oncat > td:first-child { box-shadow: inset 2px 0 0 var(--al-copper); padding-left: 7px; }
+.catm { display: inline-block; width: 2px; height: 12px; margin-right: 7px; background: var(--al-copper); vertical-align: -1px; }
+.catkey { margin: 4px 0 2px; }
