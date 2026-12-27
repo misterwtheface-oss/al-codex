@@ -929,11 +929,12 @@
   const LIC_OPTS = () => D.licences.map((l) => [l.level, l.name]);
   const signed = (v) => (v < 0 ? "−" : "") + n0(Math.abs(v));
 
-  /* a buy's expectation (LED-1): the Buying card's price range and contents value at the entry's licence and difficulty */
+  /* a buy's expectation (LED-1): the Buying card's price range and contents value at the ledger's licence on the buy's
+     day and the ledger's difficulty (LED-36: neither is asked per purchase) */
   function buyExpect(b) {
     const o = ORE[b.ore];
     if (!o) return null;
-    const ln = o.soldBy.find((x) => x.line === b.line) || null, SA = atStone(o, ln, b.licence), r = SA.r, m = F.buyMult(D.calc, b.diff, true);
+    const ln = o.soldBy.find((x) => x.line === b.line) || null, SA = atStone(o, ln, licAt(+b.day || 1)), r = SA.r, m = F.buyMult(D.calc, gameDiff(), true);
     const rd = (v) => (v == null ? null : Math.round(v * m));
     return { SA, o, ln, min: rd(r.costMin), avg: rd(r.costAvg), max: rd(r.costMax), value: r.value };
   }
@@ -1359,9 +1360,12 @@
   }
   /* purchase form (LED-1): new from "Log a purchase" / "Log this purchase", or editing a stone's purchase */
   function buyLayer(init, editId) {
-    const d0 = init.day || dayCount();
-    const f = Object.assign({ day: d0, seller: "", line: "", ore: "", licence: licAt(d0), diff: gameDiff(), paid: "", weight: "", host: "" }, init);
+    const d0 = init.day || dayCount(), last = st.led.lastBuy;
+    // LED-36: a new purchase on the same day as the last one starts from that seller, line and stone; a new day starts fresh
+    const again = !editId && last && last.day === d0 && LINE[last.line] ? { seller: last.seller, line: last.line, ore: last.ore, linePicked: true } : {};
+    const f = Object.assign({ day: d0, seller: "", line: "", ore: "", paid: "", weight: "", host: "" }, again, init);
     const fix = () => {
+      f.licence = licAt(Math.max(1, Math.round(num(f.day)) || 1));
       if (f.line && LINE[f.line]) f.seller = LINE[f.line].s.id;
       if (!SELL[f.seller]) f.seller = D.sellers[0].id;
       const lines = SELL[f.seller].lines;
@@ -1386,7 +1390,6 @@
       return `<div class="ctl"><label>Seller<select data-bf="seller">${opt(D.sellers.map((s) => [s.id, s.name]), f.seller)}</select></label>`
         + (S.lines.length > 1 ? `<label>Supply line<select data-bf="line">${opt(S.lines.map((l) => [l.id, `${l.name} · ${licShort(l.licence)}`]), f.line)}</select></label>` : "") + `</div>`
         + (ores.length > 1 ? `<div class="ctl"><label>Stone<select data-bf="ore">${opt(ores.map((x) => [x.ore, ORE[x.ore].name]), f.ore)}</select></label></div>` : `<p class="small"><b>${esc(ORE[f.ore].name)}</b></p>`)
-        + `<div class="ctl"><label>Licence<select data-bf="licence">${opt(LIC_OPTS(), f.licence)}</select></label><label>Difficulty<select data-bf="diff">${opt(DIFF.order.map((k) => [k, k]), f.diff)}</select></label></div>`
         + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-bf="day"></label><label>Price paid<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.paid)}" data-bf="paid" id="bf-paid"></label></div>`
         + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.weight)}" data-bf="weight"></label>`
         + (hostsOf(f.ore).length ? `<label>Host rock<select data-bf="host">${opt(hostsOf(f.ore).map((x) => [x.id, MIN[x.id].name]), f.host)}</select></label>` : "") + `</div>`
@@ -1397,14 +1400,14 @@
       if (!editId && !layer.focused) { layer.focused = true; const p = $("#bf-paid", el); if (p) p.focus(); }
       el.addEventListener("input", (e) => {
         const k = e.target.dataset.bf;
-        if (k === "paid" || k === "day" || k === "weight") { f[k] = e.target.value; $("#bf-ex", el).innerHTML = exTxt(); }
+        if (k === "paid" || k === "day" || k === "weight") { f[k] = e.target.value; fix(); $("#bf-ex", el).innerHTML = exTxt(); }
       });
       el.addEventListener("change", (e) => {
         const k = e.target.dataset.bf;
         if (!k || k === "paid" || k === "day" || k === "weight") return;
-        f[k] = k === "licence" ? +e.target.value : e.target.value;
+        f[k] = e.target.value;
         if (k === "line") f.linePicked = true;
-        if (k === "seller" || (k === "licence" && !f.linePicked)) f.line = "";
+        if (k === "seller") { f.line = ""; f.linePicked = false; }
         drawOv(true);
       });
       el.addEventListener("click", (e) => {
@@ -1414,10 +1417,10 @@
           if (!layer.arm) { layer.arm = true; drawOv(true); return; }
           deleteStone(editId); persist(); closeAll(); return;
         }
-        const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), seller: f.seller, line: f.line, ore: f.ore, licence: +f.licence, diff: f.diff, paid: Math.round(num(f.paid)), weight: Math.round(num(f.weight)) || "", host: f.host };
+        const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), seller: f.seller, line: f.line, ore: f.ore, paid: Math.round(num(f.paid)), weight: Math.round(num(f.weight)) || "", host: f.host };
         if (editId) { Object.assign(stoneOfLed(editId), rec); persist(); closeOv(); return; }
         const s = Object.assign({ id: uid() }, rec, { pieces: [] }); // D-047: pieces are added as they come out
-        st.led.stones.push(s); persist();
+        st.led.stones.push(s); st.led.lastBuy = { day: rec.day, seller: rec.seller, line: rec.line, ore: rec.ore }; persist();
         stack[stack.length - 1] = stoneLayer(s.id); drawOv();
       });
     };
@@ -1456,7 +1459,7 @@
       let h = G ? `<div class="win"><div class="title">Free stone</div><p class="small">${esc(G.when)}, day ${s.day}. ${esc(G.note)}.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
         : s.start ? `<div class="win"><div class="title">Starting stock</div><p class="small">Given free at the start of the game; every game holds the same pieces.</p><p><button class="btn" data-pact="delstone">${layer.arm === "stone" ? "Tap again to delete the stone" : "Delete the stone"}</button></p></div>`
         : `<div class="win"><div class="title">The purchase</div><table class="kv"><tr><td>Day</td><td class="n">${s.day}</td></tr><tr><td>From</td><td class="n">${esc(sellerTxt(s))}</td></tr>`
-        + `<tr><td>Licence</td><td class="n">${esc(licShort(s.licence))} · ${esc(s.diff)}</td></tr>`
+        + `<tr><td>Licence</td><td class="n">${esc(licShort(licAt(s.day)))} · ${esc(gameDiff())}</td></tr>`
         + (stoneTag(s) ? `<tr><td>Stone</td><td class="n">${esc(stoneTag(s))}</td></tr>` : "")
         + `<tr><td>Paid</td><td class="n">${n0(num(s.paid))}${E && E.avg != null ? `<div class="small dim">expected ${n0(E.avg)} (${n0(E.min)}–${n0(E.max)})</div>` : ""}</td></tr></table>`
         + `<p><button class="btn" data-pact="edit">Edit the purchase</button></p></div>`;
