@@ -970,6 +970,16 @@
     }
     return Object.assign(F.breakEven(num(s.paid), returned, exp), { stockP, exp });
   }
+  /* a stone is finished (LED-34, D-063) when nothing in it is left to sell: no piece in stock, and either pieces logged or a
+     stone that holds nothing sellable (a cullet-only bait, a metal-only stone; metal stones that can hold gems stay open) */
+  const sellableIn = (s) => { const o = !s.start && !s.gift && ORE[s.ore]; return !o || o.minerals.some((x) => x.layer === "gem" && MIN[x.id] && gemLike(MIN[x.id])); };
+  const stoneOpen = (s) => s.pieces.some((p) => p.state === "stock") || (!s.pieces.length && sellableIn(s));
+  // how a finished stone ended: "sold" only when a piece was sold or set in jewellery; otherwise why nothing was
+  function outcomeTxt(s, B) {
+    if (stoneOpen(s)) return "net so far";
+    const why = s.pieces.some((p) => p.state === "sold" || p.state === "jewel") ? "sold" : ORE[s.ore] && ORE[s.ore].bait ? "bait" : !sellableIn(s) ? "no gems" : "nothing sold";
+    return `${why} – net ${B.need > 0 ? "loss" : "profit"}`;
+  }
   function verdictTxt(B) {
     if (B.verdict === "profit") return `<span class="ok">Profit ${n0(B.amount)}</span>`;
     if (B.verdict === "covered") return `<span class="ok">Covered</span>`;
@@ -1077,8 +1087,8 @@
   const pieceFate = (p, cr) => (p.state === "sold" && p.sale ? `sold ${n0(num(p.sale.price))}, day ${p.sale.day}` : p.state === "jewel" ? `in jewellery, ${n0(cr[p.id] || 0)}` : p.state === "broken" ? "broken" : "in stock");
   // one stone row (day list and inventory): source, each piece with its fate, the stone's net
   const stoneRow = (s, cr, withDay) => { const B = book(s, cr); return row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${withDay ? `day ${s.day} · ` : ""}${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>${stoneTag(s) ? `<div class="sub">${esc(stoneTag(s))}</div>` : ""}`
-        + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ tap to add its pieces</div>`),
-        `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">${s.pieces.length && !B.stockP.length ? (B.need > 0 ? "sold – net loss" : "sold – net profit") : "net so far"}</div>`); };
+        + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ ${sellableIn(s) ? "tap to add its pieces" : "nothing in it sells"}</div>`),
+        `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">${outcomeTxt(s, B)}</div>`); };
   function dayBody(d, cr, DC) {
     const L = st.led, items = [];
     for (const x of L.licences.filter((y) => y.day === d)) {
@@ -1142,7 +1152,7 @@
 
   /* inventory (LED-29): every stone logged (bought, starting, free), newest first, with its pieces' fates and net;
      filtered by status, source and mineral (kept in the browser); a stone opens its card */
-  const INV_STATUS = [["open", "Still in stock"], ["done", "Sold out"], ["all", "Every stone"]];
+  const INV_STATUS = [["open", "Still in stock"], ["done", "Finished"], ["all", "Every stone"]];
   const INV_SOURCE = [["all", "Bought and free"], ["bought", "Bought"], ["free", "Free"]];
   function invLayer() {
     const f = (st.inv = Object.assign({ status: "open", source: "all", mineral: "" }, st.inv));
@@ -1151,7 +1161,7 @@
       const mins = [...new Set(allPieces().map((x) => x.p.mineral))].filter((m) => MIN[m]).sort((a, b) => mname(a).localeCompare(mname(b)));
       if (f.mineral && !mins.includes(f.mineral)) f.mineral = "";
       const list = L.stones.filter((s) => {
-        const open = !s.pieces.length || s.pieces.some((p) => p.state === "stock");
+        const open = stoneOpen(s);
         return (f.status === "all" || (f.status === "open") === open)
           && (f.source === "all" || (f.source === "free") === !!(s.start || s.gift))
           && (!f.mineral || s.pieces.some((p) => p.mineral === f.mineral));
@@ -1304,12 +1314,13 @@
     const beTxt = (s) => {
       const B = book(s), E = s.start || s.gift ? null : buyExpect(s);
       let h = `<table class="kv"><tr><td>Paid</td><td class="n">${n0(num(s.paid))}</td></tr><tr><td>Earned so far</td><td class="n">${n0(B.returned)}</td></tr>`
-        + `<tr><td>Net so far</td><td class="n ${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</td></tr></table>`;
+        + `<tr><td>${stoneOpen(s) ? "Net so far" : "Net"}</td><td class="n ${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</td></tr></table>`;
       if (B.stockP.length) {
         h += `<h3>Projection</h3><table class="kv"><tr><th>Unsold</th><th class="n">Projected</th>${B.need > 0 ? `<th class="n">Must fetch</th>` : ""}</tr>`
           + B.stockP.map((p, i) => { const e = B.exp[i]; return `<tr><td>${pieceTag(p)}</td><td class="n">${e.raw ? `${n0(B.best[i])}${e.com ? `<div class="small dim">commission ~${n0(e.com)}</div>` : ""}` : "–"}</td>${B.need > 0 ? `<td class="n ${B.least[i] > B.best[i] ? "bad" : ""}">${n0(B.least[i])}</td>` : ""}</tr>`; }).join("")
           + `</table><p class="small">${verdictTxt(B)}${B.verdict === "profit" || B.verdict === "covered" ? ` · unsold projected ${n0(B.sum)} more` : ""}</p>`;
-      } else if (E) h += `<p class="small dim">Projected contents value at purchase ${n0(E.value)}.</p>`;
+      } else if (!stoneOpen(s)) h += `<p class="small">${esc(outcomeTxt(s, B)[0].toUpperCase() + outcomeTxt(s, B).slice(1))}${s.pieces.length ? "" : ORE[s.ore] && ORE[s.ore].bait ? ": a bait stone, its gem spot holds only cullet" : ": nothing in this stone sells"}.</p>`;
+      else if (E) h += `<p class="small dim">Projected contents value at purchase ${n0(E.value)}.</p>`;
       return h;
     };
     layer.render = () => {
