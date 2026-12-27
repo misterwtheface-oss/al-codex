@@ -49,6 +49,7 @@ button, select, input { font: inherit; color: inherit; }
 /* buttons: the game's T_GCMCButton (copper-cornered dark square) as a 9-slice */
 .btn { background: #0e0e0e; border: 6px solid transparent; border-image: var(--ui-button) 8 fill / 6px stretch; padding: 3px 9px; cursor: pointer; color: var(--al-label); white-space: nowrap; }
 .btn:hover { color: var(--al-hi); }
+.acts { display: flex; gap: 6px; justify-content: flex-end; min-width: 0; }
 .btn.lic { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
 
 /* bottom tabs: the menu strip again; active = bright with the window diamond under it, idle = dim (no underline) */

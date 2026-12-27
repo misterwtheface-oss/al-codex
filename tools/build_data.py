@@ -6,7 +6,7 @@ data file and ships the textures it references with provenance. No game rule is 
 Input: ../_al_extract/data/app/codex.json (python ../_al_extract/tools/build_codex.py first).
 Output: data/data.js (window.AL = {...}), data/provenance.json, assets/**.webp; then tools/app/stamp_cache.py.
 """
-import json, os, subprocess, sys, zlib
+import hashlib, json, os, re, subprocess, sys, zlib
 
 from PIL import Image, ImageChops
 
@@ -205,6 +205,12 @@ p = os.path.join(APP, 'data', 'data.js')
 if not os.path.exists(p) or open(p, encoding='utf-8').read() != js:
     open(p, 'w', encoding='utf-8', newline='\n').write(js)
 sh.write_provenance()
+# offline list for sw.js (D-067): every asset URL data.js names, ?v= included (the exact URLs the app requests)
+urls = sorted(set(re.findall(r'"(assets/[^"]+)"', js)))
+pre = json.dumps({'v': hashlib.md5('\n'.join(urls).encode()).hexdigest()[:8], 'urls': urls}, separators=(',', ':')) + '\n'
+p = os.path.join(APP, 'precache-list.json')
+if not os.path.exists(p) or open(p, encoding='utf-8').read() != pre:
+    open(p, 'w', encoding='utf-8', newline='\n').write(pre)
 print('data.js %d KB: %d minerals, %d ores, %d sellers, %d effects; %d assets' % (
     len(js.encode()) // 1024, len(minerals), len(ores), len(data['sellers']), len(data['effects']), len(sh.prov)))
 subprocess.run([sys.executable, os.path.join(WS, 'tools', 'app', 'stamp_cache.py'), APP], check=False)

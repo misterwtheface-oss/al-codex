@@ -1,8 +1,10 @@
-# Inactive copy: move to .github/workflows/ at the Cloudflare step (needs a gh token with the workflow scope + repo secrets).
-# Push to main -> https://lapidary.misterwtheface.com (Cloudflare Pages project al-codex; D-003, A-subdomain).
+# Push to main -> https://lapidary.misterwtheface.com (Cloudflare Pages project al-codex; D-003, D-067, A-subdomain).
+# Moved off GitHub Pages 2026-12-26 to the user's own domain; the old address
+# serves the forwarder from the github-io-forward branch (tools/github-io-forward/).
 name: deploy-site
-# Parked until the Cloudflare step (subdomain, analytics): manual only. Live now via GitHub Pages from main (root).
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

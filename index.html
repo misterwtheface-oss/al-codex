@@ -6,12 +6,15 @@
 <title>Lapidary Codex</title>
 <meta name="description" content="Reference codex for Abyssal Lapidary: every mineral with safe tool settings, best waste rock, jewellery effects and where to buy it, from the game's own data.">
 <meta name="theme-color" content="#151515">
-<link rel="stylesheet" href="app/css/al.css?v=ec8720cd">
+<link rel="manifest" href="manifest.webmanifest?v=cd7c9e4f">
+<link rel="apple-touch-icon" href="assets/app/apple-touch-icon.png?v=7330f178">
+<link rel="icon" type="image/png" href="assets/app/icon-192.png?v=0f062208">
+<link rel="stylesheet" href="app/css/al.css?v=297c3ea2">
 </head>
 <body>
 <header id="top">
   <a href="#/minerals" class="brand"><span>Lapidary</span> Codex</a>
-  <button id="lic" class="btn lic" type="button" aria-haspopup="dialog">Choose licences</button>
+  <div class="acts"><button id="install" class="btn hidden" type="button">Install app</button><button id="lic" class="btn lic" type="button" aria-haspopup="dialog">Choose licences</button></div>
   <label class="search"><span class="sr">Search</span><input id="q" type="search" placeholder="Search minerals, sellers, effects" autocomplete="off" enterkeyhint="search"></label>
 </header>
 <nav id="tabs" aria-label="Sections">
@@ -27,6 +30,22 @@
 <script src="data/data.js?v=805b10e1"></script>
 <script src="app/js/formulas.js?v=a6e002f5"></script>
 <script src="app/js/charts.js?v=efba7a2f"></script>
-<script src="app/js/app.js?v=8fa4213d"></script>
+<script src="app/js/app.js?v=e4dfa483"></script>
+<script>
+/* installable web app (D-067): offline service worker on the live https site only; Install app shows when the browser offers it */
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js"));
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading) { reloading = true; location.reload(); } });
+  navigator.serviceWorker.ready.then((reg) => { (reg.active || navigator.serviceWorker.controller)?.postMessage({ type: "precache" }); });
+}
+(() => {
+  const b = document.getElementById("install");
+  let ask = null;
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); ask = e; b.classList.remove("hidden"); });
+  addEventListener("appinstalled", () => { ask = null; b.classList.add("hidden"); });
+  b.addEventListener("click", async () => { if (!ask) return; ask.prompt(); await ask.userChoice; ask = null; b.classList.add("hidden"); });
+})();
+</script>
 </body>
 </html>

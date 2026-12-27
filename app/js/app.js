@@ -16,6 +16,20 @@
 
   /* ---------------------------------------------------------------- state (BUY-3 licences, loadout) */
   const KEY = "al-codex-v1";
+  // saved profile carried from the old github.io address by its forwarding page (D-067): #al-import=<base64url JSON>&to=<route>;
+  // a profile already saved here wins
+  if (location.hash.startsWith("#al-import=")) {
+    const q = new URLSearchParams(location.hash.slice(1));
+    try {
+      if (!localStorage.getItem(KEY)) {
+        const b = atob(q.get("al-import").replace(/-/g, "+").replace(/_/g, "/"));
+        const txt = new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0)));
+        JSON.parse(txt);
+        localStorage.setItem(KEY, txt);
+      }
+    } catch (e) { /* unreadable carry-over: start fresh */ }
+    history.replaceState(null, "", location.pathname + location.search + (q.get("to") || "#/minerals"));
+  }
   const blankSlots = () => D.slots.map(() => ({ gem: "", power: REF.power }));
   let st = { order: "codex", kind: "gem", top: 9, basis: "top", diff: "Standard", buyQ: "", sellMode: "customers", sellOre: "", fold: {}, jwMode: "effects", slots: blankSlots(), J: 1, fc: {} };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* fresh */ }

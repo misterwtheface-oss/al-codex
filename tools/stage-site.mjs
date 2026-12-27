@@ -7,15 +7,14 @@ import { join } from "node:path";
 const out = process.argv[2];
 if (!out) { console.error("usage: node tools/stage-site.mjs <outDir>"); process.exit(2); }
 
-const FILES = ["index.html"];
+const FILES = ["index.html", "sw.js", "manifest.webmanifest", "precache-list.json"];
 const DIRS = ["app", "data", "assets"];
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 for (const f of FILES) cpSync(f, join(out, f));
 for (const d of DIRS) cpSync(d, join(out, d), { recursive: true });
-// index.html is small and names every asset by ?v= hash: always revalidate it
-writeFileSync(join(out, "_headers"), ["/", "  Cache-Control: no-cache", "/index.html", "  Cache-Control: no-cache", ""].join("\n"));
+writeFileSync(join(out, "_headers"), ["/", "/index.html", "/sw.js", "/precache-list.json", "/manifest.webmanifest"].flatMap((p) => [p, "  Cache-Control: no-cache"]).join("\n") + "\n");
 
 const strip = (u) => u.split(/[?#]/)[0];
 const refs = new Set();
