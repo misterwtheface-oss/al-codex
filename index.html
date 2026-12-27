@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lapidary Codex has moved</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://lapidary.misterwtheface.com/">
+<noscript><meta http-equiv="refresh" content="0; url=https://lapidary.misterwtheface.com/"></noscript>
+<style>body{background:#000;color:#dccbae;font:16px system-ui,sans-serif;text-align:center;padding:3em 1em}a{color:#c98a4b}</style>
+<!-- Forwarder served from the old misterwtheface-oss.github.io/al-codex/ address (also as 404.html; D-067).
+     Keeps the route (#/ledger ...) and carries this address's saved profile (localStorage al-codex-v1: licences,
+     talents, ledger) along in the hash; the new site imports it only if it has no profile of its own. -->
+<script>
+  (async () => {
+    const NEW = "https://lapidary.misterwtheface.com/";
+    const route = location.hash && location.hash !== "#" ? location.hash : "";
+    let hash = route;
+    try {
+      const saved = localStorage.getItem("al-codex-v1");
+      if (saved) {
+        let bin = "";
+        for (const b of new TextEncoder().encode(saved)) bin += String.fromCharCode(b);
+        const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        hash = "#al-import=" + b64 + (route ? "&to=" + encodeURIComponent(route) : "");
+      }
+    } catch (e) { console.error(e); }
+    try {
+      const regs = (await navigator.serviceWorker?.getRegistrations?.()) || [];
+      await Promise.all(regs.map((r) => r.unregister()));
+      if (self.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    } catch (e) { console.error(e); }
+    location.replace(NEW + hash);
+  })();
+</script>
+</head>
+<body>
+<p>Lapidary Codex has moved to<br><a href="https://lapidary.misterwtheface.com/">lapidary.misterwtheface.com</a></p>
+</body>
+</html>
