@@ -2,7 +2,6 @@
   "name": "Lapidary Codex",
   "short_name": "Lapidary",
   "description": "Reference codex and ledger for Abyssal Lapidary, from the game's own data.",
-  "id": "/",
   "start_url": "./#/minerals",
   "scope": "./",
   "display": "standalone",
