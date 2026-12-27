@@ -1109,7 +1109,8 @@
   // cullet (decoy glass, worth 0) logged as a piece is scrap: never in stock, and it marks the stone as a bait copy (D-071)
   const isCullet = (id) => !!MIN[id] && MIN[id].role === "decoy";
   const isBait = (s) => s.pieces.some((p) => p.state === "scrap");
-  const sellableIn = (s) => { const o = !s.start && !s.gift && ORE[s.ore]; return !o || o.minerals.some((x) => x.layer === "gem" && MIN[x.id] && gemLike(MIN[x.id])); };
+  // D-083: s.empty = broken down by hand with nothing sellable in it (metal only, no gems); cleared when a piece is added
+  const sellableIn = (s) => { if (s.empty && !s.pieces.length) return false; const o = !s.start && !s.gift && ORE[s.ore]; return !o || o.minerals.some((x) => x.layer === "gem" && MIN[x.id] && gemLike(MIN[x.id])); };
   const stoneOpen = (s) => s.pieces.some((p) => p.state === "stock") || relicsOf(s).some((r) => r.state === "stock") || (!s.pieces.length && sellableIn(s));
   // how a finished stone ended: "sold" only when a piece was sold or set in jewellery; otherwise why nothing was
   function outcomeTxt(s, B) {
@@ -1733,7 +1734,8 @@
           h += `<div class="stone${p.state === "broken" ? " dim" : ""}"><div class="stn">${pieceTag(p)}</div><div class="small">${st2}</div><div class="ctl acts">${acts}</div></div>`;
         }
       }
-      h += `<p><button class="btn" data-pact="add">Add piece</button></p></div>`;
+      if (!s.pieces.length && s.empty) h += `<p class="small">No gems: nothing sellable came out of this stone.</p>`;
+      h += `<div class="ctl acts"><button class="btn" data-pact="add">Add piece</button>${!s.pieces.length && (s.empty || sellableIn(s)) ? `<button class="btn" data-pact="empty">${s.empty ? "Undo no gems" : "Mark no gems"}</button>` : ""}</div></div>`;
       h += relicWin(s);
       h += `<div class="win"><div class="title">Result</div><div id="be-out">${beTxt(s)}</div></div>`;
       return h;
@@ -1795,8 +1797,9 @@
           const last = s.pieces[s.pieces.length - 1], gems = (ORE[s.ore] || { minerals: [] }).minerals.filter((g) => g.layer === "gem");
           const mid = last && !full(s, last.mineral) ? last.mineral : ((gems.find((g) => !full(s, g.id)) || gems[0] || D.minerals.find(gemLike)).id);
           const p2 = { id: uid(), mineral: mid, weight: last ? last.weight : 10, quality: last ? last.quality : "Common", dmg: 0, state: "stock" };
-          clampPiece(s, p2, "weight"); s.pieces.push(p2);
+          clampPiece(s, p2, "weight"); s.pieces.push(p2); delete s.empty;
         }
+        if (a === "empty") { if (s.empty) delete s.empty; else s.empty = 1; }
         if (a === "broken" && p) p.state = "broken";
         if (a === "show" && p) { p.state = "display"; p.disp = { day: dayCount(), form: "raw", cut: st.fc.cut }; }
         if (a === "unshow" && p) { p.state = "stock"; delete p.disp; }
