@@ -1207,7 +1207,7 @@
   const stoneRow = (s, cr, withDay) => { const B = book(s, cr); return row(`data-ledstone="${esc(s.id)}"`, esc(stoneName(s)), `<div class="sub">${withDay ? `day ${s.day} · ` : ""}${s.start ? "free at the start" : s.gift && GSTONE[s.gift] ? `free · ${esc(GSTONE[s.gift].when)}` : `${esc(LINE[s.line] ? LINE[s.line].s.name : "")} · paid ${n0(num(s.paid))}`}</div>${stoneTag(s) ? `<div class="sub">${esc(stoneTag(s))}</div>` : ""}`
         + (s.pieces.length ? s.pieces.map((p) => `<div class="sub">◇ ${pieceTag(p)} · ${pieceFate(p, cr)}</div>`).join("") : `<div class="sub">◇ ${sellableIn(s) ? "tap to add its pieces" : "nothing in it sells"}</div>`),
         `<span class="${B.need > 0 ? "bad" : "ok"}">${signed(-B.need)}</span><div class="small dim">${outcomeTxt(s, B)}</div>`); };
-  function dayBody(d, cr, DC) {
+  function dayBody(d, cr, DC, actsFirst) {
     const L = st.led, items = [];
     for (const x of L.licences.filter((y) => y.day === d)) {
       const du = F.dues(D.calc, x.licence, gameDiff()), b = DC.bills.find((y) => y.day > d), b2 = b && DC.bills.find((y) => y.day > b.day);
@@ -1230,9 +1230,11 @@
     // LED-18: what the day must clear (its dues not counted) so the period's dues are covered
     const P = DC.day[d], r = DC.net[d], made = r ? r.net + (r.dues || 0) : 0;
     const afloat = P && P.afloat ? `<p class="small">To stay afloat: ${n0(P.afloat)} a day <span class="dim">(dues ${n0(P.fee)} on day ${P.bill})</span>${r ? (made < P.afloat ? ` · <span class="warn">short by ${n0(P.afloat - made)}</span>` : ` · <span class="ok">cleared</span>`) : ""}</p>` : "";
-    return afloat + (items.length ? `<ul class="rows">${items.join("")}</ul>` : `<p class="small dim">Nothing logged.</p>`)
-      + `<div class="ctl acts">${acts.map(([k, n]) => `<button class="btn" data-led="${k}" data-day="${d}">${n}</button>`).join("")}`
+    const btns = `<div class="ctl acts">${acts.map(([k, n]) => `<button class="btn" data-led="${k}" data-day="${d}">${n}</button>`).join("")}`
       + `${nl ? `<button class="btn licup" data-led="lic" data-day="${d}" title="${esc(nl.name)}" aria-label="${esc(nl.name)}"><img src="${esc(nl.icon)}" alt=""></button>` : ""}</div>`;
+    const list = items.length ? `<ul class="rows">${items.join("")}</ul>` : `<p class="small dim">Nothing logged.</p>`;
+    // D-075: today's actions sit above its entries so they stay in reach on a busy day; history days keep them below
+    return afloat + (actsFirst ? btns + list : list + btns);
   }
   let ledArm = false, ledAllDays = false;
   const HIST_DAYS = 10;
@@ -1275,7 +1277,7 @@
     for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
     // D-074: the current day is its own window; history below holds the last HIST_DAYS days, the rest behind a button
     const dayHead = (d) => { const r = byDay[d], up = L.licences.find((x) => x.day === d); return `<span class="lnn">Day ${d}</span>${up ? licBadge(up.licence) : ""}<span class="small ${r && r.net < 0 ? "bad" : "dim"}">${r && r.net ? signed(r.net) : ""}</span><span class="small dim dtot">money ${n0(start + tot[d] - moved(d))}</span>`; };
-    h += `<div class="win day cur"><div class="title">Today · day ${days}</div><div class="curh small">${byDay[days] && byDay[days].net ? `<span class="${byDay[days].net < 0 ? "bad" : "ok"}">net ${signed(byDay[days].net)}</span>` : ""}<span class="dim dtot">money at day end ${n0(start + tot[days] - moved(days))}</span></div>${dayBody(days, cr, DC)}</div>`;
+    h += `<div class="win day cur"><div class="title">Today · day ${days}</div><div class="curh small">${byDay[days] && byDay[days].net ? `<span class="${byDay[days].net < 0 ? "bad" : "ok"}">net ${signed(byDay[days].net)}</span>` : ""}<span class="dim dtot">money at day end ${n0(start + tot[days] - moved(days))}</span></div>${dayBody(days, cr, DC, true)}</div>`;
     if (days > 1) {
       const from = ledAllDays ? 1 : Math.max(1, days - HIST_DAYS);
       h += `<div class="grp">History</div>`;
