@@ -130,6 +130,11 @@ for s_ in codex['itemSellers']:
     for g in s_['goods']:
         g['icon'] = sh.ver(sh.ship(g['icon'], 'item', os.path.basename(g['icon'])[:-4].lower(), size=64)) if g['icon'] else None
 
+# tool upgrades (LED-37): each tool's own icon; tier 0 is the tool as bought and never on sale
+for t in codex['toolUpgrades']:
+    t['icon'] = sh.ver(sh.ship(t['icon'], 'item', os.path.basename(t['icon'])[:-4].lower(), size=64)) if t['icon'] else None
+    t.pop('ev', None)
+
 KEEP_M = ('id', 'name', 'nameSource', 'description', 'order', 'family', 'color', 'role', 'hardness', 'toughness', 'price',
           'gemRank', 'qualityEnabled', 'facetable', 'heat', 'safe', 'extraction', 'effects', 'refGem', 'sources',
           'firstLicence', 'firstChance', 'bestChance', 'notes', 'valueRank', 'shade', 'band', 'torchHex', 'torchVisible', 'codexRows', 'colourPairs')
@@ -164,6 +169,8 @@ data = {
     'startStones': codex['startStones'],
     'gifts': codex['gifts'],
     'reserve': codex['reserve'],
+    'toolUpgrades': codex['toolUpgrades'],
+    'attraction': codex['attraction'],
     'selling': codex['selling'],
     'talents': tal,
     'ev': codex['ev'],
@@ -183,7 +190,8 @@ sh.check([f['icon'] for f in data['families'] if f['icon']] + [l['icon'] for l i
          + [v for v in data['ui'].values() if v] + list(data['codexIcons'].values()) + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')]
          + [c['portrait'] for c in data['selling']['customers'] if c.get('portrait')]
          + [s_['portrait'] for s_ in data['itemSellers'] if s_['portrait']] + [g['icon'] for s_ in data['itemSellers'] for g in s_['goods'] if g['icon']]
-         + list(tal['frames'].values()) + [t['icon'] for t in tal['tree']])
+         + [t['icon'] for t in data['toolUpgrades'] if t['icon']] + list(tal['frames'].values()) + [t['icon'] for t in tal['tree']])
+errors += ['tool %s has no icon' % t['id'] for t in data['toolUpgrades'] if not t['icon']]
 errors += ['talent %s has no icon' % t['id'] for t in tal['tree'] if not t['icon']]
 errors += ['seller %s has no portrait' % s_['name'] for s_ in data['sellers'] + data['itemSellers'] if not s_.get('portrait')]
 errors += ['item %s has no icon' % g['id'] for s_ in data['itemSellers'] for g in s_['goods'] if not g['icon']]
