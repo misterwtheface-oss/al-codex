@@ -2,7 +2,7 @@
    Data: window.AL from data/data.js (tools/build_data.py). Live math only in formulas.js (window.ALF). */
 (function () {
   "use strict";
-  const D = window.AL, F = window.ALF;
+  const D = window.AL, F = window.ALF, CH = window.ALC;
   const $ = (q, el) => (el || document).querySelector(q);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const by = (arr, k) => Object.fromEntries(arr.map((x) => [x[k], x]));
@@ -897,7 +897,7 @@
   const allPieces = () => st.led.stones.flatMap((s) => s.pieces.map((p) => ({ s, p })));
   const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day),
     ...["jewels", "income", "costs", "licences", "reserve"].flatMap((k) => st.led[k].map((x) => x.day)));
-  const BUYERS = [["Commission", "Commission"], ...D.selling.customers.map((c) => [c.id, c.name]), ["Other", "Other buyer"]];
+  const BUYERS = [["Commission", "Commission"], ...D.selling.customers.map((c) => [c.id, c.name]), ["Ore", "Ore buyer"], ["Other", "Other buyer"]];
   const buyerName = (k) => (BUYERS.find((b) => b[0] === k) || [k, k])[1];
   // money entries that are not a stone or a piece sale: income (LED-11) and losses (LED-20); one form for both
   const INCOME = [["auction", "Auction"], ["event", "Scripted event"], ["other", "Other income"]];
@@ -1135,7 +1135,7 @@
       + `<tr><td>Per day</td><td class="n ${N.total < 0 ? "bad" : "ok"}">${signed(N.total / days)}</td></tr>`
       + `<tr><td>Licence now</td><td class="n">${licBadge(licAt(days))}${du.fee ? ` <span class="small dim">dues ${n0(du.fee)}</span>` : ""}</td></tr>`
       + (next ? `<tr><td>Next dues</td><td class="n">${n0(next.fee)} <span class="small dim">day ${next.day}</span></td></tr>` : "") + `</table></div>`;
-    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage inventory</button></div>`;
+    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage inventory</button><button class="btn" data-led="trends">View trends</button></div>`;
     let run = 0;
     const tot = {};
     for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
@@ -1174,6 +1174,132 @@
       el.addEventListener("change", (e) => { const k = e.target.dataset.inv; if (k) { f[k] = e.target.value; persist(); drawOv(true); } });
       el.addEventListener("click", (e) => { const b = e.target.closest("[data-ledstone]"); if (b) openOv(stoneLayer(b.dataset.ledstone)); });
     } };
+  }
+
+  /* trends (LED-35, D-064): charts over the ledger's own money; actual money unless "with unsold" adds the projection
+     the stone card shows (unsold pieces at rough value, an unchiselled stone at its contents value at purchase) */
+  const TR_VIEWS = [["money", "Money over time"], ["channels", "Earnings by channel"], ["sellers", "Profit by seller"], ["seller", "One seller over time"]];
+  const TR_COUNT = [["money", "Money so far"], ["proj", "With unsold at rough value"]];
+  const TR_GROUP = [["1", "Per day"], ["4", "Per 4 days"]];
+  // sale channels in the palette's fixed order (a channel keeps its colour when others are empty)
+  const CHANNELS = [["comRough", "Commission · rough"], ["comCut", "Commission · cut"], ["ore", "Ore buyer"], ["other", "Other buyer"],
+    ["jewel", "Jewellery"], ["auction", "Auction"], ["event", "Scripted event"], ["inc", "Other income"]];
+  const saleChannel = (sale) => (sale.buyer === "Ore" ? "ore" : sale.buyer === "Other" ? "other" : sale.form === "cut" ? "comCut" : "comRough");
+  const sellerOf = (s) => (s.start || s.gift ? "free" : s.seller || (LINE[s.line] ? LINE[s.line].s.id : "?"));
+  const sellerName = (k) => (k === "free" ? "Free stones" : SELL[k] ? SELL[k].name : "Unknown seller");
+  function stoneMoney(s, cr, proj) {
+    const B = book(s, cr), E = proj && !s.pieces.length && stoneOpen(s) && !s.start && !s.gift ? buyExpect(s) : null;
+    const un = proj ? B.sum + (E && E.value ? E.value : 0) : 0;
+    return { paid: num(s.paid), back: B.returned, un, net: B.returned + un - num(s.paid), open: stoneOpen(s) };
+  }
+  // one chart box: title, then a placeholder the layer's bind fills at its measured width; tips[i] = tooltip html
+  const chartBox = (id, title) => `<div class="chart" data-chart="${id}"><div class="ctitle">${title}</div><div class="cscroll"></div><div class="ctip hidden"></div></div>`;
+  const tipHtml = (head, rows) => `<b>${esc(head)}</b>` + rows.map(([n, v, c]) => `<div class="tr">${c ? `<i style="background:${c}"></i>` : ""}<span>${esc(n)}</span><span>${v}</span></div>`).join("");
+  function trendsLayer() {
+    const f = (st.trend = Object.assign({ view: "money", count: "money", group: "1", seller: "" }, st.trend));
+    const layer = { title: "Trends" }, charts = {};
+    const sel = (k, list) => `<label>${{ view: "Chart", count: "Count", group: "Group", seller: "Seller" }[k]}<select data-tr="${k}">${opt(list, f[k])}</select></label>`;
+    layer.render = () => {
+      const L = st.led, cr = credits(), days = dayCount(), proj = f.count === "proj";
+      for (const k in charts) delete charts[k];
+      let h = `<div class="ctl">${sel("view", TR_VIEWS)}`;
+      if (f.view === "money") {
+        const N = F.dayNet(dayMoves(), 0), byDay = by(N.rows, "day"), start = F.startMoney(D.calc, gameDiff());
+        const labels = [], money = [], net = [], tips = [];
+        let run = 0;
+        for (let d = 1; d <= days; d++) {
+          const r = byDay[d] || { sold: 0, paid: 0, net: 0 };
+          run += r.net; labels.push(d);
+          money.push(start + run - (reserveAt(d) - D.reserve.start)); net.push(r.net);
+          tips.push(tipHtml(`Day ${d}`, [["Money at day end", n0(money[d - 1])], ["Earned", n0(r.sold)], ["Spent", n0(r.paid)], ["Net", signed(r.net)]]));
+        }
+        charts.money = { kind: "line", o: { labels, values: money, label: "Money at the end of each day" }, tips };
+        charts.net = { kind: "bars", o: { labels, series: [{ values: net }], signed: true, label: "Net per day" }, tips };
+        h += `</div>` + chartBox("money", "Money at the end of each day") + chartBox("net", "Net per day <span class=\"dim\">(earned − spent)</span>");
+      } else if (f.view === "channels") {
+        const g = +f.group || 1, nb = Math.ceil(days / g), V = Object.fromEntries(CHANNELS.map(([k]) => [k, new Array(nb).fill(0)]));
+        const add = (k, day, v) => { if (v && day >= 1 && day <= days) V[k][Math.floor((day - 1) / g)] += v; };
+        for (const { p } of allPieces()) if (p.state === "sold" && p.sale) add(saleChannel(p.sale), p.sale.day, num(p.sale.price));
+        for (const j of L.jewels) add("jewel", j.day, num(j.price));
+        for (const x of L.income) add(x.source === "auction" ? "auction" : x.source === "event" ? "event" : "inc", x.day, num(x.amount));
+        const labels = Array.from({ length: nb }, (_, i) => (g === 1 ? i + 1 : `${i * g + 1}–${Math.min(days, i * g + g)}`));
+        const tot = Object.fromEntries(CHANNELS.map(([k]) => [k, V[k].reduce((a, v) => a + v, 0)])), all = Object.values(tot).reduce((a, v) => a + v, 0);
+        const shown = CHANNELS.map(([k, n], i) => ({ k, n, color: CH.SERIES[i], values: V[k] })).filter((s) => tot[s.k]);
+        const tips = labels.map((l, i) => tipHtml(g === 1 ? `Day ${l}` : `Days ${l}`, shown.filter((s) => s.values[i]).map((s) => [s.n, n0(s.values[i]), s.color])
+          .concat([["Total", n0(shown.reduce((a, s) => a + s.values[i], 0))]])));
+        h += sel("group", TR_GROUP) + `</div>`;
+        if (!all) return h + `<p class="dim">Nothing earned yet. Log a sale or income to see where the money comes from.</p>`;
+        charts.ch = { kind: "bars", o: { labels, series: shown, label: "Earnings by channel" }, tips };
+        h += chartBox("ch", "Earned by channel") + `<table class="kv"><tr><th>Channel</th><th class="n">Earned</th><th class="n">Share</th></tr>`
+          + shown.map((s) => `<tr><td><i class="sw" style="background:${s.color}"></i>${esc(s.n)}</td><td class="n">${n0(tot[s.k])}</td><td class="n">${Math.round((tot[s.k] / all) * 100)}%</td></tr>`).join("")
+          + `<tr><td>All channels</td><td class="n">${n0(all)}</td><td class="n"></td></tr></table>`;
+      } else {
+        const G = {};
+        for (const s of L.stones) { const k = sellerOf(s); (G[k] = G[k] || []).push(s); }
+        const keys = Object.keys(G).sort((a, b) => (a === "free") - (b === "free") || sellerName(a).localeCompare(sellerName(b)));
+        h += sel("count", TR_COUNT);
+        if (f.view === "seller") {
+          if (!G[f.seller]) f.seller = keys.find((k) => k !== "free") || keys[0] || "";
+          h += sel("seller", keys.map((k) => [k, sellerName(k)]));
+        }
+        h += `</div>`;
+        if (!keys.length) return h + `<p class="dim">No stones logged yet.</p>`;
+        if (f.view === "sellers") {
+          const rows = keys.map((k) => {
+            const M = G[k].map((s) => stoneMoney(s, cr, proj)), sum = (q) => M.reduce((a, m) => a + m[q], 0), open = M.filter((m) => m.open).length;
+            return { name: esc(sellerName(k)), value: sum("net"), attr: `data-trseller="${esc(k)}"`,
+              sub: `${M.length} stone${M.length > 1 ? "s" : ""} · paid ${n0(sum("paid"))} · back ${n0(sum("back"))}${proj && Math.round(sum("un")) ? ` · unsold ~${n0(sum("un"))}` : ""}${open ? ` · ${open} still open` : ""}` };
+          }).sort((a, b) => b.value - a.value);
+          return h + CH.hbars(rows, signed) + `<p class="small dim">Tap a seller to see each stone over time.</p>`;
+        }
+        const list = (G[f.seller] || []).slice().sort((a, b) => a.day - b.day), M = list.map((s) => stoneMoney(s, cr, proj));
+        const sum = (q) => M.reduce((a, m) => a + m[q], 0);
+        charts.st = { kind: "bars", o: { labels: list.map((s) => s.day), series: [{ values: M.map((m) => m.net) }], signed: true, label: "Net per stone" },
+          tips: list.map((s, i) => tipHtml(stoneName(s), [["Day", s.day], ...(LINE[s.line] ? [["Line", esc(LINE[s.line].l.name)]] : []), ["Paid", n0(M[i].paid)], ["Back", n0(M[i].back)],
+            ...(proj && M[i].un ? [["Unsold ~", n0(M[i].un)]] : []), ["Net", signed(M[i].net)]])) };
+        h += chartBox("st", "Net per stone <span class=\"dim\">(by purchase day)</span>")
+          + `<table class="kv"><tr><td>Stones</td><td class="n">${list.length}</td></tr><tr><td>Paid</td><td class="n">${n0(sum("paid"))}</td></tr><tr><td>Back</td><td class="n">${n0(sum("back"))}</td></tr>`
+          + (proj ? `<tr><td>Unsold ~</td><td class="n">${n0(sum("un"))}</td></tr>` : "")
+          + `<tr><td>Net</td><td class="n ${sum("net") < 0 ? "bad" : "ok"}">${signed(sum("net"))}</td></tr><tr><td>Per stone</td><td class="n ${sum("net") < 0 ? "bad" : "ok"}">${signed(sum("net") / list.length)}</td></tr></table>`;
+      }
+      return h;
+    };
+    layer.bind = (el) => {
+      for (const box of el.querySelectorAll("[data-chart]")) {
+        const c = charts[box.dataset.chart], sc = $(".cscroll", box), tip = $(".ctip", box);
+        if (!c) continue;
+        sc.innerHTML = CH[c.kind](c.o, sc.clientWidth);
+        if (!layer.scrolled) sc.scrollLeft = sc.scrollWidth; // newest days in view on first open
+        const svgEl = $("svg", sc), xh = $(".xh", sc), xd = $(".xd", sc);
+        const show = (e) => {
+          const r = e.target.closest && e.target.closest(".hit");
+          if (!r) return;
+          const i = +r.dataset.i, rb = r.getBoundingClientRect(), bb = box.getBoundingClientRect();
+          tip.innerHTML = c.tips[i]; tip.classList.remove("hidden");
+          const x = rb.left + rb.width / 2 - bb.left, tw = tip.offsetWidth;
+          tip.style.left = Math.max(0, Math.min(bb.width - tw, x > bb.width / 2 ? x - tw - 14 : x + 14)) + "px"; // beside the mark, never over it
+          for (const h2 of svgEl.querySelectorAll(".hit.on")) h2.classList.remove("on");
+          r.classList.add("on");
+          if (xh) {
+            for (const a of ["x1", "x2"]) xh.setAttribute(a, r.dataset.cx);
+            xd.setAttribute("cx", r.dataset.cx); xd.setAttribute("cy", r.dataset.cy);
+            xh.setAttribute("visibility", "visible"); xd.setAttribute("visibility", "visible");
+          }
+        };
+        svgEl.addEventListener("pointermove", show);
+        svgEl.addEventListener("pointerdown", show);
+        svgEl.addEventListener("click", show);
+        svgEl.addEventListener("pointerleave", (e) => {
+          if (e.pointerType !== "mouse") return; // a tap keeps its tooltip
+          tip.classList.add("hidden");
+          if (xh) { xh.setAttribute("visibility", "hidden"); xd.setAttribute("visibility", "hidden"); }
+        });
+      }
+      layer.scrolled = true;
+      el.addEventListener("change", (e) => { const k = e.target.dataset.tr; if (k) { f[k] = e.target.value; layer.scrolled = false; persist(); drawOv(true); } });
+      el.addEventListener("click", (e) => { const b = e.target.closest("[data-trseller]"); if (b) { f.view = "seller"; f.seller = b.dataset.trseller; layer.scrolled = false; persist(); drawOv(); } });
+    };
+    return layer;
   }
 
   /* pick the piece a sale is for (LED-3): every piece in stock, newest stone first; or gems sold as one jewellery piece */
@@ -1644,6 +1770,7 @@
     else if (k === "nextday") { st.led.days = dayCount() + 1; delete st.fold["d:" + (st.led.days - 1)]; st.fold["d:" + st.led.days] = 1; persist(); render(); }
     else if (k === "clear") { if (!ledArm) { ledArm = true; render(); return; } ledArm = false; st.led = { v: 1, stones: [], jewels: [], income: [], costs: [], dues: [], licences: [], reserve: [], days: 1 }; seedStart(); persist(); render(); }
     else if (k === "inv") openOv(invLayer());
+    else if (k === "trends") openOv(trendsLayer());
     else if (k === "export") exportLedger();
     else if (k === "import") fileIn.click();
   });

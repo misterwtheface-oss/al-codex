@@ -240,3 +240,31 @@ input[type=checkbox]:focus-visible { outline: 1px solid var(--al-copper); outlin
 .acts .licup { padding: 1px 6px; line-height: 0; }
 .acts .licup img { height: 20px; width: auto; display: block; }
 .day > summary .lnn { flex: 0 0 auto; }
+
+/* trends (LED-35): hairline grid one shade off the window, tick text in the header ink, tooltips as a small window */
+.chart { position: relative; margin: 4px 0 16px; }
+.ctitle { font-size: 13px; color: var(--al-stat); margin: 0 0 4px; }
+.cscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.cv { display: block; touch-action: pan-x; }
+.cv .cg { stroke: rgba(181, 150, 123, .16); stroke-width: 1; shape-rendering: crispEdges; }
+.cv .cg.z { stroke: rgba(181, 150, 123, .45); }
+.cv text { font: 11px var(--al-font); fill: var(--al-head); font-variant-numeric: tabular-nums; }
+.cv .cy { text-anchor: end; } .cv .cx { text-anchor: middle; }
+.cv .hit { fill: transparent; cursor: pointer; } .cv .hit.on { fill: rgba(255, 237, 193, .06); }
+.cv .xh { stroke: var(--al-copper); stroke-width: 1; }
+.cv .xd { stroke: var(--al-bg); stroke-width: 2; }
+.ctip { position: absolute; top: 22px; z-index: 2; pointer-events: none; min-width: 140px; max-width: 240px; padding: 6px 8px; font-size: 12px; background: #050505; border-top: 1px solid var(--al-copper-dim); border-bottom: 1px solid var(--al-copper-dim); color: var(--al-val); }
+.ctip b { display: block; font-weight: 600; color: var(--al-label); margin-bottom: 2px; }
+.ctip .tr { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; }
+.ctip .tr span:first-of-type { color: var(--al-stat); } .ctip .tr span:last-child { text-align: right; }
+.ctip i, .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.ctip .tr:not(:has(i)) { grid-template-columns: 1fr auto; }
+table.kv td .sw { margin-right: 7px; vertical-align: 0; }
+.hb { list-style: none; margin: 0 0 8px; padding: 0; }
+.hb li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) auto; gap: 10px; align-items: center; padding: 6px 2px; cursor: pointer; border-bottom: 1px solid rgba(181, 150, 123, .12); }
+.hb li:hover .nm { color: var(--al-hi); }
+.hbt { position: relative; height: 10px; }
+.hbt.split::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: rgba(181, 150, 123, .45); }
+.hbt i { position: absolute; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
+.hbt i.n { border-radius: 4px 0 0 4px; }
+.hb .val { text-align: right; white-space: nowrap; }
