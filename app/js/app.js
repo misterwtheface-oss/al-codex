@@ -1302,9 +1302,11 @@
           h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral)}</select></label></div>`
             + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
             + (m && m.qualityEnabled ? `<label>Quality<select data-pf="quality" data-pid="${esc(p.id)}">${opt(C.qualities.map((q) => [q.id, q.name]), p.quality)}</select></label>` : "")
-            + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label></div>`
-            // quickened (anomaly variant): the game rolls it per placed gem and doubles rough and cut value (01_ores.md § Ore value)
-            + (m && gemLike(m) ? `<label class="lg"><input type="checkbox" data-pf="quick" data-pid="${esc(p.id)}"${p.quick ? " checked" : ""}> Quickened</label>` : "")
+            // a gem's breakage shares its row with the Quickened toggle (the game rolls quickening per placed gem and doubles
+            // rough and cut value, 01_ores.md § Ore value); other pieces keep breakage beside the weight
+            + (m && gemLike(m) ? `</div><div class="ctl half">` : "")
+            + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label>`
+            + (m && gemLike(m) ? `<label class="lg"><input type="checkbox" data-pf="quick" data-pid="${esc(p.id)}"${p.quick ? " checked" : ""}> Quickened</label>` : "") + `</div>`
             + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>`
             + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button><button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Tap again to delete" : "Delete"}</button></div></div>`;
         } else {

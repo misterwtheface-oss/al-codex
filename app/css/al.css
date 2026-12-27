@@ -226,6 +226,15 @@ details.sel > summary > .chev { filter: drop-shadow(0 0 2px #000) drop-shadow(0 
 .btn:disabled { opacity: .45; cursor: default; }
 .lg { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
 .lg input { accent-color: var(--al-copper); }
+/* every tick box: black square, copper outline and tick (no white browser box) */
+input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 16px; height: 16px; margin: 0; position: relative; top: 2px;
+  background: var(--al-bg); border: 1px solid var(--al-copper); border-radius: 2px; cursor: pointer; }
+input[type=checkbox]:checked::after { content: ""; position: absolute; left: 4px; top: 0; width: 5px; height: 10px;
+  border: solid var(--al-copper); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+input[type=checkbox]:focus-visible { outline: 1px solid var(--al-copper); outline-offset: 2px; }
+/* two equal halves on one row (ledger piece: breakage | Quickened) */
+.ctl.half > label, .ctl.half > label:has(input) { flex: 1 1 0; }
+.ctl.half > label.lg { flex-direction: row; align-items: center; align-self: flex-end; gap: 8px; padding: 0 0 6px; font-size: 14px; color: var(--al-label); }
 .day > summary .dtot { margin-left: auto; padding-right: 6px; }
 .day .acts .btn { font-size: 13px; }
 .acts .licup { padding: 1px 6px; line-height: 0; }
