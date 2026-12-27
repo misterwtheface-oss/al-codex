@@ -151,6 +151,7 @@
  "assets/ui/coin.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_Coin1.png",
  "assets/ui/deco.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GCMCTitleDeco.png",
  "assets/ui/frame.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFWindow_Base.png",
+ "assets/ui/iconframe.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFIcon.png",
  "assets/ui/licence.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_Icon_License.png",
  "assets/ui/line.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_GFWindow_Line.png",
  "assets/ui/node.webp": "assets/tex/GCMC/Content/AGCMC/UIMisc/Texture/T_WindowRec_New.png",

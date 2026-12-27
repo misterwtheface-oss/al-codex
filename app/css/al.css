@@ -242,8 +242,14 @@ input[type=checkbox]:focus-visible { outline: 1px solid var(--al-copper); outlin
 .ctl.half > label.lg { flex-direction: row; align-items: center; align-self: flex-end; gap: 8px; padding: 0 0 6px; font-size: 14px; color: var(--al-label); }
 .day > summary .dtot { margin-left: auto; padding-right: 6px; }
 .day .acts .btn { font-size: 13px; }
-.acts .licup { padding: 1px 6px; line-height: 0; }
-.acts .licup img { height: 20px; width: auto; display: block; }
+.acts .licup { padding: 2px 8px; line-height: 0; }
+/* licence icon (D-077): the game's WBP_GCMCIcon, black square with the T_GFIcon outline and the T_Icon_License glyph,
+   both tinted the licence colour */
+.licic { position: relative; display: inline-block; flex: 0 0 auto; width: 16px; height: 16px; background: #000; border-radius: 2px; vertical-align: middle; }
+.licic::before, .licic::after { content: ""; position: absolute; background: var(--lc, var(--al-label)); }
+.licic::before { inset: 0; -webkit-mask: var(--ui-iconframe) center / 100% 100% no-repeat; mask: var(--ui-iconframe) center / 100% 100% no-repeat; }
+.licic::after { inset: 12%; -webkit-mask: var(--ui-licence) center / contain no-repeat; mask: var(--ui-licence) center / contain no-repeat; }
+.acts .licup .licic { width: 28px; height: 28px; }
 .day > summary .lnn { flex: 0 0 auto; }
 
 /* trends (LED-35): hairline grid one shade off the window, tick text in the header ink, tooltips as a small window */

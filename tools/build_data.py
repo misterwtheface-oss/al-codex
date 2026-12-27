@@ -41,7 +41,8 @@ def _lum_mask(ims):
     im = ims[0]
     a = ImageChops.multiply(im.convert('L'), im.getchannel('A'))
     return Image.merge('RGBA', (*Image.new('RGB', im.size, (255, 255, 255)).split(), a))
-for key, name in [('bullet', 'GFWindow_Rec2')]:
+# iconframe = WBP_GCMCIcon Border brush T_GFIcon (black fill, white outline; the outline takes the Border colour)
+for key, name in [('bullet', 'GFWindow_Rec2'), ('iconframe', 'T_GFIcon')]:
     ui[key] = sh.ship(TEX + name + '.png', 'ui', key, fn=_lum_mask)
 # the diamond on the window's top edge: WBP_GCMCWindow Image_Rec, 25 px, tint #B89B87 (shown in style 0 only)
 REC_TINT = (0xB8, 0x9B, 0x87)
