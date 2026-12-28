@@ -1545,14 +1545,20 @@
   function pickSaleLayer(day) {
     const stock = allPieces().filter((x) => x.p.state === "stock").sort((a, b) => b.s.day - a.s.day);
     const f = st.sf, mins = [...new Set(stock.map((x) => x.p.mineral))].sort((a, b) => mname(a).localeCompare(mname(b)));
+    // mineral types (families, e.g. Noble Crystal) head the Mineral list as "fam:<id>", codex order
+    const fams = [...new Set(mins.map((id) => MIN[id] && MIN[id].family).filter((x) => FAM[x]))].sort((a, b) => FAM[a].order - FAM[b].order);
+    const minOk = (id) => !f.mineral || (f.mineral.startsWith("fam:") ? MIN[id] && MIN[id].family === f.mineral.slice(4) : id === f.mineral);
     const quals = C.qualities.filter((q) => stock.some((x) => qualTxt(x.p) && x.p.quality === q.id));
     const render = () => {
       if (!stock.length) return `<p class="dim">Nothing in stock.</p>`;
-      if (!mins.includes(f.mineral)) f.mineral = "";
+      if (!mins.includes(f.mineral) && !fams.some((x) => "fam:" + x === f.mineral)) f.mineral = "";
       if (!quals.some((q) => q.id === f.quality)) f.quality = "";
-      const shown = stock.filter(({ p }) => (!f.mineral || p.mineral === f.mineral) && (!f.quality || (qualTxt(p) && p.quality === f.quality)));
+      const shown = stock.filter(({ p }) => minOk(p.mineral) && (!f.quality || (qualTxt(p) && p.quality === f.quality)));
+      const minSel = opt([["", "All minerals"]], f.mineral)
+        + (fams.length > 1 ? `<optgroup label="Types">${opt(fams.map((x) => ["fam:" + x, FAM[x].name]), f.mineral)}</optgroup><optgroup label="Minerals">` : "")
+        + opt(mins.map((id) => [id, mname(id)]), f.mineral) + (fams.length > 1 ? `</optgroup>` : "");
       return `<p><button class="btn" data-pick="jewel">Make jewellery</button></p>`
-        + (mins.length > 1 || quals.length > 1 ? `<div class="ctl">${mins.length > 1 ? `<label>Mineral<select data-sf="mineral">${opt([["", "All minerals"]].concat(mins.map((id) => [id, mname(id)])), f.mineral)}</select></label>` : ""}`
+        + (mins.length > 1 || quals.length > 1 ? `<div class="ctl">${mins.length > 1 ? `<label>Mineral<select data-sf="mineral">${minSel}</select></label>` : ""}`
           + `${quals.length > 1 ? `<label>Quality<select data-sf="quality">${opt([["", "All qualities"]].concat(quals.map((q) => [q.id, q.name])), f.quality)}</select></label>` : ""}</div>` : "")
         + (shown.length
           ? `<ul class="rows">${shown.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, pieceTag(p), `<div class="sub">${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(e.raw)}<div class="small dim">${e.com ? `commission ~${n0(e.com)}` : "rough"}</div>`); }).join("")}</ul>`
