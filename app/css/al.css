@@ -282,6 +282,8 @@ table.kv td .sw { margin-right: 7px; vertical-align: 0; }
 
 /* ledger: Money now pinned under the header (--toph = header height, set by app.js); Revenue / Shop Allure fold */
 .moneybar { position: sticky; top: var(--toph, 0px); z-index: 15; display: flex; align-items: baseline; gap: 10px; margin: 0 -10px; padding: 8px 14px; background: #000; border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; color: var(--al-head); }
+/* Buying's Open all / Close all, pinned like the money bar (D-085) */
+.foldbar { position: sticky; top: var(--toph, 0px); z-index: 15; margin: 0 -10px; padding: 8px 14px; background: #000; border-bottom: 1px solid transparent; border-image: var(--ui-line) 0 0 2 0 / 0 0 1px 0 stretch; }
 .moneybar > b { font-size: 18px; color: var(--al-val); font-variant-numeric: tabular-nums; }
 .moneybar > b.bad { color: var(--bad); }
 .moneybar .mday { margin-left: auto; padding-left: 10px; border-left: 1px solid var(--al-copper-dim); white-space: nowrap; }
