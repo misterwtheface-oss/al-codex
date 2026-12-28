@@ -177,6 +177,7 @@ data = {
     'startTools': codex['startTools'],
     'attraction': codex['attraction'],
     'houseUpgrades': codex['houseUpgrades'],
+    'displaySlots': codex['displaySlots'],
     'relics': codex['relics'],
     'selling': codex['selling'],
     'talents': tal,

@@ -1125,6 +1125,39 @@
     return F.allure((d.form === "cut" && e.cutItem ? e.cutAt(d.cut) : e.rawItem) || 0);
   }
   const shown = () => allPieces().filter((x) => x.p.state === "display");
+  /* display cabinet slots (LED-58, D-098): every displayed item sits in one unit of a cabinet the shop owns, and a unit takes
+     only its own type (MatchesDisplayType, 03 § Display cabinet slots): rough piece Mineral, cut gem FacetedGem, jewellery
+     by type (Crown never), relic Relic; Any units take jewellery only. Slot id = "<cabinet>#<unit index>" in item.disp.slot */
+  const DS = D.displaySlots, CAB = by(DS.cabinets, "id");
+  const UNIT_N = { Mineral: "ore", FacetedGem: "cut gem", Ring: "ring", Necklace: "necklace", Earring: "earring", Relic: "relic", Any: "any jewellery" };
+  const dispType = (x) => (x.relic ? "Relic" : x.gems ? (DS.anyTakes.includes(x.type) ? x.type : null) : isCut(x) ? "FacetedGem" : "Mineral");
+  const fitsUnit = (u, t) => !!t && (u === "Any" ? DS.anyTakes.includes(t) : u === t);
+  const cabOwned = (c) => !c.cost || houseLevel("cab|" + c.id) > 0;
+  const dispItems = () => [...allPieces().filter((x) => x.p.state === "display").map((x) => x.p), ...st.led.jewels.filter((j) => j.state === "display"),
+    ...allRelics().filter((x) => x.r.state === "display").map((x) => x.r)];
+  const slotOf = (id) => { const [cid, i] = String(id || "").split("#"), c = CAB[cid]; return c && c.units[+i] ? { c, u: c.units[+i], i: +i } : null; };
+  const slotLabel = (id) => { const s = slotOf(id); if (!s) return "no cabinet slot"; const same = s.c.units.slice(0, s.i + 1).filter((u) => u === s.u).length; return `${s.c.name} · ${UNIT_N[s.u]} ${same}`; };
+  // the free units an item fits (its own unit included), exact-type units before Any
+  function freeUnits(x) {
+    const t = dispType(x), used = new Set(dispItems().filter((y) => y !== x).map((y) => (y.disp || {}).slot));
+    return DS.cabinets.filter(cabOwned).flatMap((c) => c.units.map((u, i) => ({ id: c.id + "#" + i, u })))
+      .filter((s) => fitsUnit(s.u, t) && !used.has(s.id)).sort((a, b) => (a.u === "Any") - (b.u === "Any"));
+  }
+  const slotOk = (x) => { const s = slotOf((x.disp || {}).slot); return !!s && cabOwned(s.c) && fitsUnit(s.u, dispType(x)); };
+  const putOnShow = (x, day) => { const f = freeUnits(x)[0]; if (!f) return false; x.state = "display"; x.disp = Object.assign({}, x.disp, { day: day || dayCount(), slot: f.id }); return true; };
+  const slotSel = (x, attr) => `<label>Slot<select ${attr}>${opt((slotOk(x) ? [] : [["", "No cabinet slot"]]).concat(freeUnits(x).map((s) => [s.id, slotLabel(s.id)])), slotOk(x) ? x.disp.slot : "")}</select></label>`;
+  const slotWarn = (x) => (slotOk(x) ? "" : `<div class="small warn">No free ${UNIT_N[dispType(x)] || "display"} slot in a cabinet you own: log the cabinet purchase or take it down.</div>`);
+  // displays logged before D-098 get the first free unit that fits; a rough piece can only be shown rough
+  function foldDisplay() {
+    let changed = false;
+    for (const x of dispItems()) {
+      if (x.disp && x.disp.form === "cut" && !x.relic && !x.gems && !isCut(x)) { x.disp.form = "raw"; changed = true; }
+      if (slotOk(x)) continue;
+      const f = freeUnits(x)[0];
+      if (f) { x.disp = Object.assign({}, x.disp, { slot: f.id }); changed = true; }
+    }
+    return changed;
+  }
   // displayed jewellery adds its item price's Allure too (RefreshAttractionDetails: non-relic = the item's Price, D-097)
   const shownJ = () => st.led.jewels.filter((j) => j.state === "display");
   const allureAt = (day) => shown().filter((x) => num((x.p.disp || {}).day || 1) <= day).reduce((a, x) => a + pieceAllure(x.p), 0)
@@ -1340,6 +1373,7 @@
   seedStart();
   seedGifts();
   foldJewels();
+  foldDisplay();
   persist();
   function dayMoves() {
     const L = st.led;
@@ -1437,7 +1471,7 @@
   let ledArm = false, ledAllDays = false;
   const HIST_DAYS = 10;
   function viewLedger() {
-    if (seedGifts() | foldBait() | fillHosts() | foldJewels()) persist();
+    if (seedGifts() | foldBait() | fillHosts() | foldJewels() | foldDisplay()) persist();
     const L = st.led, cr = credits(), days = dayCount(), mv = dayMoves(), N = F.dayNet(mv, 0), byDay = by(N.rows, "day");
     const earned = N.rows.reduce((a, r) => a + r.sold, 0), spent = N.rows.reduce((a, r) => a + r.paid, 0), du = F.dues(D.calc, licAt(days), gameDiff());
     const DC = duesCal(), next = DC.bills.find((b) => b.day > days) || null, start = F.startMoney(D.calc, gameDiff()), moved = (day) => reserveAt(day) - D.reserve.start, cash = start + N.total - moved(days);
@@ -1467,9 +1501,12 @@
     h += fold("!led:allure", "win lw", `<div class="title">Shop Allure</div><span class="small dim fsum">${n0(al)} · level ${AL.level}</span>`, `<table class="kv"><tr><td>On display</td><td class="n">${n0(al)}<div class="small dim">level ${AL.level}${AL.guests ? ` · +${AL.guests} guest${AL.guests > 1 ? "s" : ""} a day` : ""}${AL.sellBonus ? ` · +${pct(AL.sellBonus)} sale price` : ""}</div></td></tr>`
       + (ALn ? `<tr><td>Next level</td><td class="n">${n0(ALn.need)} <span class="small dim">${n0(ALn.need - al)} more</span></td></tr>` : "")
       + (needLic ? `<tr><td>${licBadge(nextLic.level)} asks</td><td class="n ${al < needLic ? "warn" : "ok"}">${n0(needLic)}${al < needLic ? ` <span class="small dim">${n0(needLic - al)} more</span>` : ""}</td></tr>` : "") + `</table>`
-      + (shown().length || shownJ().length ? `<ul class="rows">${shown().map(({ s, p }) => row(`data-ledstone="${esc(s.id)}"`, pieceTag(p), `<div class="sub">${isCut(p) || (p.disp || {}).form === "cut" ? "cut" : "rough"} · from ${esc(stoneName(s))} · since day ${(p.disp || {}).day || 1}</div>`, n0(pieceAllure(p)))).join("")}`
-        + `${shownJ().map((j) => row(`data-ledjewel="${esc(j.id)}"`, jewelTag(j), `<div class="sub">${gemsTxt(j)} · since day ${(j.disp || {}).day || 1}</div>`, n0(jewelAllure(j)))).join("")}</ul>`
-        : `<p class="small dim">Nothing on display. Put a piece on display from its stone.</p>`));
+      + (shown().length || shownJ().length ? `<ul class="rows">${shown().map(({ s, p }) => row(`data-ledstone="${esc(s.id)}"`, pieceTag(p), `<div class="sub">${isCut(p) || (p.disp || {}).form === "cut" ? "cut" : "rough"} · from ${esc(stoneName(s))} · since day ${(p.disp || {}).day || 1}${slotOk(p) ? "" : ` · <span class="warn">no cabinet slot</span>`}</div>`, n0(pieceAllure(p)))).join("")}`
+        + `${shownJ().map((j) => row(`data-ledjewel="${esc(j.id)}"`, jewelTag(j), `<div class="sub">${gemsTxt(j)} · since day ${(j.disp || {}).day || 1}${slotOk(j) ? "" : ` · <span class="warn">no cabinet slot</span>`}</div>`, n0(jewelAllure(j)))).join("")}</ul>`
+        : `<p class="small dim">Nothing on display. Put a piece on display from its stone.</p>`) + "<!--slots-->");
+    // LED-58: how full each owned cabinet is (units in use / units)
+    const inUse = new Set(dispItems().filter(slotOk).map((x) => x.disp.slot));
+    h = h.replace("<!--slots-->", `<p class="small dim">Slots used: ${DS.cabinets.filter(cabOwned).map((c) => `${esc(c.name)} ${c.units.filter((u, i) => inUse.has(c.id + "#" + i)).length}/${c.units.length}`).join(" · ")}</p>`);
     h += jewelFold();
     h += bonusFold();
     h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage stock</button><button class="btn" data-led="trends">View trends</button></div>`;
@@ -1852,10 +1889,10 @@
         const rid = esc(r.id), sale = r.sale || {}, disp = r.disp || {};
         if (r.state === "stock") {
           h += `<div class="stone"><div class="ctl"><label>Relic<select data-rf="relic" data-rid="${rid}">${relicOpts(s, r.relic)}</select></label></div>${relicInfo(r)}`
-            + `<div class="ctl acts">${relicSell(RELIC[r.relic]) != null ? `<button class="btn" data-ract="sell" data-rid="${rid}">Sell</button>` : ""}<button class="btn" data-ract="show" data-rid="${rid}">Display</button><button class="btn" data-ract="del" data-rid="${rid}">${layer.arm === r.id ? "Confirm" : "Delete"}</button></div></div>`;
+            + `<div class="ctl acts">${relicSell(RELIC[r.relic]) != null ? `<button class="btn" data-ract="sell" data-rid="${rid}">Sell</button>` : ""}${freeUnits(r).length ? `<button class="btn" data-ract="show" data-rid="${rid}">Display</button>` : ""}<button class="btn" data-ract="del" data-rid="${rid}">${layer.arm === r.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (r.state === "display") {
-          h += `<div class="stone"><div class="stn">${relicTag(r)}</div><div class="small">In a relic cabinet since day ${disp.day || 1} · Allure 0</div>${relicInfo(r)}`
-            + `<div class="ctl"><label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(disp.day || 1)}" data-rf="day" data-rid="${rid}"></label></div>`
+          h += `<div class="stone"><div class="stn">${relicTag(r)}</div><div class="small">In a relic cabinet since day ${disp.day || 1} · Allure 0</div>${relicInfo(r)}${slotWarn(r)}`
+            + `<div class="ctl">${slotSel(r, `data-rf="slot" data-rid="${rid}"`)}<label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(disp.day || 1)}" data-rf="day" data-rid="${rid}"></label></div>`
             + `<div class="ctl acts"><button class="btn" data-ract="unshow" data-rid="${rid}">Take down</button>${relicSell(RELIC[r.relic]) != null ? `<button class="btn" data-ract="sell" data-rid="${rid}">Sell</button>` : ""}</div></div>`;
         } else {
           h += `<div class="stone"><div class="stn">${relicTag(r)}</div><div class="small">Sold for <b>${n0(num(sale.price))}</b> to ${esc(relicBuyerName(sale.buyer))}, day ${sale.day}</div>`
@@ -1882,7 +1919,7 @@
         const pid = esc(p.id);
         if (p.state === "stock" && isCut(p)) {
           h += `<div class="stone"><div class="stn">${pieceTag(p)}</div><div class="small dim">${valTxt(p)}</div>${effTxt(p)}`
-            + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${pid}">Sell</button><button class="btn" data-pact="show" data-pid="${pid}">Display</button><button class="btn" data-pact="setj" data-pid="${pid}">Set in jewellery</button><button class="btn" data-pact="cut" data-pid="${pid}">Edit cut</button><button class="btn" data-pact="del" data-pid="${pid}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
+            + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${pid}">Sell</button>${freeUnits(p).length ? `<button class="btn" data-pact="show" data-pid="${pid}">Display</button>` : ""}<button class="btn" data-pact="setj" data-pid="${pid}">Set in jewellery</button><button class="btn" data-pact="cut" data-pid="${pid}">Edit cut</button><button class="btn" data-pact="del" data-pid="${pid}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (p.state === "stock") {
           h += `<div class="stone"><div class="stn" data-ph="${pid}">${pieceTag(p)}</div><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label></div>`
             + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0"${maxW(s, p) < Infinity ? ` max="${maxW(s, p)}"` : ""} step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
@@ -1893,7 +1930,7 @@
             + (m && m.qualityEnabled ? `<label>Quality<select data-pf="quality" data-pid="${esc(p.id)}">${opt(C.qualities.map((q) => [q.id, q.name]), p.quality)}</select></label>` : "")
             + (m && gemLike(m) ? `<label class="lg"><input type="checkbox" data-pf="quick" data-pid="${esc(p.id)}"${p.quick ? " checked" : ""}> Quickened</label>` : "") + `</div>`
             + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>` + (limTxt(s, p) ? `<div class="small">${limTxt(s, p)}</div>` : "")
-            + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button>${canCut(p) ? `<button class="btn" data-pact="cut" data-pid="${pid}">Cut</button>` : ""}<button class="btn" data-pact="show" data-pid="${esc(p.id)}">Display</button>${canCut(p) ? `</div><div class="ctl acts">` : ""}<button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
+            + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button>${canCut(p) ? `<button class="btn" data-pact="cut" data-pid="${pid}">Cut</button>` : ""}${freeUnits(p).length ? `<button class="btn" data-pact="show" data-pid="${esc(p.id)}">Display</button>` : ""}${canCut(p) ? `</div><div class="ctl acts">` : ""}<button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (p.state === "scrap") {
           h += `<div class="stone"><div class="stn" data-ph="${pid}">${pieceTag(p)}</div><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label>`
             + `<label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label></div>`
@@ -1901,15 +1938,14 @@
             + `<div class="ctl acts"><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (p.state === "display" && isCut(p)) {
           const d = p.disp || {};
-          h += `<div class="stone"><div class="stn">${pieceTag(p)}</div><div class="small">In a jewellery cabinet since day ${d.day || 1} · Allure <b>${pieceAllure(p)}</b></div>`
-            + `<div class="ctl"><label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(d.day || 1)}" data-df2="day" data-pid="${pid}"></label></div>`
+          h += `<div class="stone"><div class="stn">${pieceTag(p)}</div><div class="small">In a jewellery cabinet since day ${d.day || 1} · Allure <b>${pieceAllure(p)}</b></div>${slotWarn(p)}`
+            + `<div class="ctl">${slotSel(p, `data-df2="slot" data-pid="${pid}"`)}<label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(d.day || 1)}" data-df2="day" data-pid="${pid}"></label></div>`
             + `<div class="ctl acts"><button class="btn" data-pact="unshow" data-pid="${pid}">Take down</button><button class="btn" data-pact="sell" data-pid="${pid}">Sell</button><button class="btn" data-pact="cut" data-pid="${pid}">Edit cut</button></div></div>`;
         } else if (p.state === "display") {
-          // LED-38: shown rough or cut (the cut's price feeds the Allure); off display puts it back in the sellable pool
-          const e = pieceExp(Object.assign({}, p, { state: "stock" })), d = p.disp || {};
-          h += `<div class="stone"><div class="stn">${pieceTag(p)}</div><div class="small">On display since day ${d.day || 1} · Allure <b>${pieceAllure(p)}</b></div>`
-            + `<div class="ctl"><label>Shown<select data-df2="form" data-pid="${esc(p.id)}">${opt([["raw", "Rough"]].concat(e.cutItem ? [["cut", "Cut"]] : []), e.cutItem ? d.form || "raw" : "raw")}</select></label>`
-            + (d.form === "cut" && e.cutItem ? `<label>Cut<select data-df2="cut" data-pid="${esc(p.id)}">${opt(C.cuts.map((c) => [c.id, c.name]), d.cut || st.fc.cut)}</select></label>` : "")
+          // LED-38, LED-58: a rough piece sits on the wall shelf (a Mineral unit), shown rough; off display puts it back in the sellable pool
+          const d = p.disp || {};
+          h += `<div class="stone"><div class="stn">${pieceTag(p)}</div><div class="small">On display since day ${d.day || 1} · Allure <b>${pieceAllure(p)}</b></div>${slotWarn(p)}`
+            + `<div class="ctl">${slotSel(p, `data-df2="slot" data-pid="${esc(p.id)}"`)}`
             + `<label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(d.day || 1)}" data-df2="day" data-pid="${esc(p.id)}"></label></div>`
             + `<div class="ctl acts"><button class="btn" data-pact="unshow" data-pid="${esc(p.id)}">Take down</button><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button></div></div>`;
         } else {
@@ -1941,6 +1977,7 @@
         if (!r) return;
         if (t.dataset.rf === "relic") r.relic = t.value;
         if (t.dataset.rf === "day") r.disp = Object.assign({}, r.disp, { day: Math.max(1, Math.round(num(t.value)) || 1) });
+        if (t.dataset.rf === "slot") r.disp = Object.assign({}, r.disp, { slot: t.value });
         persist(); drawOv(true);
       });
       el.addEventListener("click", (e) => {
@@ -1950,7 +1987,7 @@
         if (a !== "del") layer.arm = null;
         if (a === "sell" && r) { openOv(relicSellLayer(s.id, r.id)); return; }
         if (a === "add") { const top = relicPool(s).filter((x) => RELIC[x.id]).sort((x, y) => y.share - x.share)[0]; s.relics = relicsOf(s).concat({ id: uid(), relic: (top || D.relics.items[0]).id, state: "stock" }); }
-        if (a === "show" && r) { r.state = "display"; r.disp = { day: dayCount() }; }
+        if (a === "show" && r) putOnShow(r);
         if (a === "unshow" && r) { r.state = "stock"; delete r.disp; }
         if (a === "del" && r) {
           if (layer.arm !== r.id) { layer.arm = r.id; drawOv(true); return; }
@@ -1992,7 +2029,7 @@
         }
         if (a === "empty") { if (s.empty) delete s.empty; else s.empty = 1; }
         if (a === "broken" && p) p.state = "broken";
-        if (a === "show" && p) { p.state = "display"; p.disp = isCut(p) ? { day: dayCount(), form: "cut", cut: p.cut.cut } : { day: dayCount(), form: "raw", cut: st.fc.cut }; }
+        if (a === "show" && p) { delete p.disp; if (putOnShow(p)) Object.assign(p.disp, isCut(p) ? { form: "cut", cut: p.cut.cut } : { form: "raw" }); }
         if (a === "unshow" && p) { p.state = "stock"; delete p.disp; }
         if (a === "restore" && p) p.state = "stock";
         if (a === "del" && p) {
@@ -2125,13 +2162,13 @@
       let h = `<div class="win"><div class="title">${s === "sold" ? "Sold" : s === "display" ? "On display" : s === "worn" ? "Worn" : "In stock"}</div>`;
       if (s === "sold" && j0.sale) h += `<p class="small">Sold for <b>${n0(num(j0.sale.price))}</b> ${j0.sale.buyer === "Commission" ? "for a commission" : "to " + esc(buyerName(j0.sale.buyer))}, day ${j0.sale.day}</p>`
         + `<div class="ctl acts"><button class="btn" data-jact="sell">Edit sale</button></div>`;
-      else if (s === "display") h += `<p class="small">In a jewellery cabinet · Allure <b>${jewelAllure(j0)}</b></p>`
-        + `<div class="ctl"><label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc((j0.disp || {}).day || 1)}" data-jw="disp"></label></div>`
+      else if (s === "display") h += `<p class="small">In a jewellery cabinet · Allure <b>${jewelAllure(j0)}</b></p>${slotWarn(j0)}`
+        + `<div class="ctl">${slotSel(j0, `data-jw="dslot"`)}<label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc((j0.disp || {}).day || 1)}" data-jw="disp"></label></div>`
         + `<div class="ctl acts"><button class="btn" data-jact="unshow">Take down</button><button class="btn" data-jact="sell">Sell</button></div>`;
       else if (s === "worn") h += `<div class="ctl"><label>Slot<select data-jw="slot">${opt(freeSlots(j0).map((x) => [x.id, x.name]), (j0.wear || {}).slot)}</select></label>`
         + `<label>Since day<input type="number" inputmode="numeric" min="1" step="1" value="${esc((j0.wear || {}).day || 1)}" data-jw="wear"></label></div>`
         + `<div class="ctl acts"><button class="btn" data-jact="unwear">Take off</button></div>`;
-      else h += `<div class="ctl acts"><button class="btn" data-jact="sell">Sell</button><button class="btn" data-jact="show">Display</button>`
+      else h += `<div class="ctl acts"><button class="btn" data-jact="sell">Sell</button>${freeUnits(j0).length ? `<button class="btn" data-jact="show">Display</button>` : ""}`
         + `${freeSlots(j0).length ? `<button class="btn" data-jact="wear">Wear</button>` : ""}</div>`
         + (freeSlots(j0).length || !j0.type ? "" : `<p class="small dim">Every ${esc(jewelName({ type: j0.type }).toLowerCase())} slot is taken.</p>`);
       return h + `</div>`;
@@ -2149,7 +2186,8 @@
         const t = e.target, day1 = () => Math.max(1, Math.round(num(t.value)) || 1);
         if (t.dataset.jg) f.gems = t.checked ? f.gems.concat(t.dataset.jg) : f.gems.filter((x) => x !== t.dataset.jg);
         else if (t.dataset.jf) f[t.dataset.jf] = t.dataset.jf === "day" ? day1() : t.value;
-        else if (t.dataset.jw === "disp") { j0.disp = { day: day1() }; persist(); }
+        else if (t.dataset.jw === "disp") { j0.disp = Object.assign({}, j0.disp, { day: day1() }); persist(); }
+        else if (t.dataset.jw === "dslot") { j0.disp = Object.assign({}, j0.disp, { slot: t.value }); persist(); }
         else if (t.dataset.jw === "wear") { j0.wear = Object.assign({}, j0.wear, { day: day1() }); persist(); }
         else if (t.dataset.jw === "slot") { j0.wear = Object.assign({}, j0.wear, { slot: t.value }); persist(); }
         else return;
@@ -2178,7 +2216,7 @@
           st.led.jewels.push(j); setState(rec.gems, "jewel"); persist();
           stack[stack.length - 1] = jewelLayer(j.id); drawOv(); return;
         }
-        if (a === "show") { j0.state = "display"; j0.disp = { day: dayCount() }; }
+        if (a === "show") putOnShow(j0);
         if (a === "unshow") { j0.state = "stock"; delete j0.disp; }
         if (a === "wear" && freeSlots(j0).length) { j0.state = "worn"; j0.wear = { slot: freeSlots(j0)[0].id, day: dayCount() }; }
         if (a === "unwear") { j0.state = "stock"; delete j0.wear; }
