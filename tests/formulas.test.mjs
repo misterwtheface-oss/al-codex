@@ -191,9 +191,9 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
   near("D-046 commission mean at L2 weighted by acceptance", F.commissionMean(cust, "Rutile", 2), (0.2 * 1.5 + 0.6 * 1.8) / 0.8, 1e-9);
   near("D-046 no ore line takes it", F.commissionMean(cust, "Spinel", 2) === null ? 1 : 0, 1, 0);
   near("LED-4 profit", F.breakEven(134, 150, []).amount, 16, 0);
-  const sh = F.jewelShare(500, 100, [300, 100]);
+  const sh = F.jewelShare(400, [300, 100]);
   near("LED-5 shares by gem value", sh[0], 300, 1e-9);
-  near("LED-5 shares sum to the net", sh[0] + sh[1], 400, 1e-9);
+  near("LED-5 shares sum to the sale", sh[0] + sh[1], 400, 1e-9);
   const c = { fees: { base: { 3: 200, 4: 250 }, periodDays: 4 }, difficulty: { levels: { Standard: { associationFee: 1 }, Tight: { associationFee: 1.5 }, Relaxed: { associationFee: 0.5 } } } };
   near("LED-6 L3 Standard dues per day", F.dues(c, 3, "Standard").perDay, 50, 0);
   near("LED-6 L3 Tight dues per day", F.dues(c, 3, "Tight").perDay, 75, 0);

@@ -1031,7 +1031,6 @@
   const RES = { dep: "Reserve fund deposit", wd: "Reserve fund withdrawal" };
   const resMove = (x) => (x.kind === "dep" ? 1 : -1) * num(x.amount); // + into the fund, - out to the wallet
   const reserveAt = (day) => D.reserve.start + st.led.reserve.filter((x) => x.day <= day).reduce((a, x) => a + resMove(x), 0);
-  const METALS = D.minerals.filter((m) => m.role === "metal").sort((a, b) => a.name.localeCompare(b.name));
   const opt = (list, cur) => list.map(([k, n]) => `<option value="${esc(k)}"${String(k) === String(cur) ? " selected" : ""}>${esc(n)}</option>`).join("");
   const LIC_OPTS = () => D.licences.map((l) => [l.level, l.name]);
   const signed = (v) => (v < 0 ? "−" : "") + n0(Math.abs(v));
@@ -1099,10 +1098,10 @@
     r.total = r.stock + r.disp;
     return r;
   }
-  // jewellery credit back to each gem's stone (LED-5, DQ-11): sale minus metal, shared by each gem's own value
+  // jewellery credit back to each gem's stone (LED-5, DQ-11): the sale shared by each gem's own value; no metal (D-090)
   function jewelShares(j) {
     const gv = j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); const e = x ? pieceExp(Object.assign({}, x.p, { state: "stock" })) : { raw: 0, cut: 0 }; return e.raw; });
-    return F.jewelShare(num(j.price), num(j.metalCost), gv);
+    return F.jewelShare(num(j.price), gv);
   }
   function credits() {
     const c = {};
@@ -1251,7 +1250,7 @@
     return L.stones.map((s) => ({ day: s.day, paid: num(s.paid) }))
       .concat(allPieces().filter((x) => x.p.state === "sold" && x.p.sale).map((x) => ({ day: x.p.sale.day, sold: num(x.p.sale.price) })))
       .concat(allRelics().filter((x) => x.r.state === "sold" && x.r.sale).map((x) => ({ day: x.r.sale.day, sold: num(x.r.sale.price) })))
-      .concat(L.jewels.map((j) => ({ day: j.day, paid: num(j.metalCost), sold: num(j.price) })))
+      .concat(L.jewels.map((j) => ({ day: j.day, sold: num(j.price) })))
       .concat(L.income.map((x) => ({ day: x.day, sold: num(x.amount) })))
       .concat(L.costs.map((x) => ({ day: x.day, paid: num(x.amount) })))
       .concat(duesCal().bills.filter((b) => b.day <= dayCount()).map((b) => ({ day: b.day, paid: b.fee, dues: b.fee })));
@@ -1309,7 +1308,7 @@
     for (const { s, r } of allRelics().filter((x) => x.r.state === "sold" && x.r.sale && x.r.sale.day === d))
       items.push(row(`data-ledstone="${esc(s.id)}"`, `Sold ${relicTag(r)}`, `<div class="sub">relic · ${esc(relicBuyerName(r.sale.buyer))} · from ${esc(stoneName(s))}, day ${s.day}</div>`, n0(num(r.sale.price)), "ok"));
     for (const j of L.jewels.filter((y) => y.day === d))
-      items.push(row(`data-ledjewel="${esc(j.id)}"`, `Jewellery: ${j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? (MIN[x.p.mineral] ? gi(MIN[x.p.mineral], "in") : "") + esc(gemName(x.p)) : "?"; }).join(" + ")}`, `<div class="sub">${MIN[j.metal] ? gemTag(j.metal) + " −" + n0(num(j.metalCost)) + " · " : ""}${esc(buyerName(j.buyer))}</div>`, n0(num(j.price)), "ok"));
+      items.push(row(`data-ledjewel="${esc(j.id)}"`, `Jewellery: ${j.gems.map((id) => { const x = allPieces().find((y) => y.p.id === id); return x ? (MIN[x.p.mineral] ? gi(MIN[x.p.mineral], "in") : "") + esc(gemName(x.p)) : "?"; }).join(" + ")}`, `<div class="sub">${esc(buyerName(j.buyer))}</div>`, n0(num(j.price)), "ok"));
     for (const x of L.income.filter((y) => y.day === d))
       items.push(row(`data-ledmoney="income|${esc(x.id)}"`, esc(x.note || moneyName("income", x.source)), `<div class="sub">${esc(moneyName("income", x.source))}</div>`, num(x.amount) ? n0(num(x.amount)) : "", "ok"));
     for (const x of L.costs.filter((y) => y.day === d))
@@ -1750,11 +1749,11 @@
         } else if (p.state === "stock") {
           h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label></div>`
             + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0"${maxW(s, p) < Infinity ? ` max="${maxW(s, p)}"` : ""} step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
-            + (m && m.qualityEnabled ? `<label>Quality<select data-pf="quality" data-pid="${esc(p.id)}">${opt(C.qualities.map((q) => [q.id, q.name]), p.quality)}</select></label>` : "")
-            // a gem's breakage shares its row with the Quickened toggle (the game rolls quickening per placed gem and doubles
-            // rough and cut value, 01_ores.md § Ore value); other pieces keep breakage beside the weight
-            + (m && gemLike(m) ? `</div><div class="ctl half">` : "")
             + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label>`
+            // breakage sits beside the weight; a gem's quality shares the next row with the Quickened toggle (the game rolls
+            // quickening per placed gem and doubles rough and cut value, 01_ores.md § Ore value)
+            + (m && gemLike(m) ? `</div><div class="ctl half">` : "")
+            + (m && m.qualityEnabled ? `<label>Quality<select data-pf="quality" data-pid="${esc(p.id)}">${opt(C.qualities.map((q) => [q.id, q.name]), p.quality)}</select></label>` : "")
             + (m && gemLike(m) ? `<label class="lg"><input type="checkbox" data-pf="quick" data-pid="${esc(p.id)}"${p.quick ? " checked" : ""}> Quickened</label>` : "") + `</div>`
             + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>` + (limTxt(s, p) ? `<div class="small">${limTxt(s, p)}</div>` : "")
             + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button>${canCut(p) ? `<button class="btn" data-pact="cut" data-pid="${pid}">Cut</button>` : ""}<button class="btn" data-pact="show" data-pid="${esc(p.id)}">Display</button>${canCut(p) ? `</div><div class="ctl acts">` : ""}<button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
@@ -1971,10 +1970,10 @@
     return layer;
   }
 
-  /* jewellery sale (LED-5): gems picked from stock, metal and its cost, sale; credited back per DQ-11 */
+  /* jewellery sale (LED-5): gems picked from stock, buyer, sale; credited back per DQ-11 */
   function jewelLayer(jid, day) {
     const j0 = jid && st.led.jewels.find((x) => x.id === jid);
-    const f = j0 ? JSON.parse(JSON.stringify(j0)) : { day: day || dayCount(), gems: [], metal: (METALS.find((m) => /Silver/.test(m.name)) || METALS[0]).id, metalCost: "", buyer: DEF_BUYER.cut, price: "" };
+    const f = j0 ? JSON.parse(JSON.stringify(j0)) : { day: day || dayCount(), gems: [], buyer: DEF_BUYER.cut, price: "" };
     if (f.buyer === "Commission") f.buyer = DEF_BUYER.cut;
     const layer = { title: j0 ? "Jewellery sale" : "Log a jewellery sale" };
     const pick = () => allPieces().filter((x) => x.p.state === "stock" || (j0 && j0.gems.includes(x.p.id)));
@@ -1982,11 +1981,10 @@
       if (!f.gems.length) return `<p class="small dim">Tick the gems it holds.</p>`;
       const sh = jewelShares(f);
       return `<table class="kv"><tr><th>Gem</th><th class="n">Credit to its stone</th></tr>${f.gems.map((id, i) => { const x = allPieces().find((y) => y.p.id === id); return `<tr><td>${x ? pieceTag(x.p) : "?"}</td><td class="n">${signed(sh[i])}</td></tr>`; }).join("")}`
-        + `<tr class="on"><td>Net (sale − metal)</td><td class="n">${signed(num(f.price) - num(f.metalCost))}</td></tr></table>`;
+        + `</table>`;
     };
     layer.render = () => `<div class="win"><div class="title">Gems</div>${pick().map(({ s, p }) => `<label class="lg"><input type="checkbox" data-jg="${esc(p.id)}"${f.gems.includes(p.id) ? " checked" : ""}> ${pieceTag(p)} <span class="dim small">${esc(stoneName(s))}, day ${s.day}</span></label>`).join("") || `<p class="dim">No gem in stock.</p>`}</div>`
-      + `<div class="win"><div class="title">The sale</div><div class="ctl"><label>Metal<select data-jf="metal">${opt(METALS.map((m) => [m.id, m.name]), f.metal)}</select></label><label>Metal cost<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.metalCost)}" data-jf="metalCost"></label></div>`
-      + `<div class="ctl"><label>Sold to<select data-jf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
+      + `<div class="win"><div class="title">The sale</div><div class="ctl"><label>Sold to<select data-jf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
       + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-jf="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-jf="price"></label></div>`
       + `<div id="jf-sh">${shareTxt()}</div></div>`
       + `<div class="ctl"><button class="btn" data-jact="save"${f.gems.length ? "" : " disabled"}>${j0 ? "Save" : "Log"}</button>${j0 ? `<button class="btn" data-jact="del">${layer.arm ? "Confirm" : "Delete"}</button>` : ""}</div>`;
@@ -2005,8 +2003,8 @@
           if (!layer.arm) { layer.arm = true; drawOv(true); return; }
           setState(j0.gems, "stock"); st.led.jewels = st.led.jewels.filter((x) => x !== j0);
         } else {
-          const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), gems: f.gems.slice(), metal: f.metal, metalCost: Math.round(num(f.metalCost)), buyer: f.buyer, price: Math.round(num(f.price)) };
-          if (j0) { setState(j0.gems, "stock"); Object.assign(j0, rec); } else st.led.jewels.push(Object.assign({ id: uid() }, rec));
+          const rec = { day: Math.max(1, Math.round(num(f.day)) || 1), gems: f.gems.slice(), buyer: f.buyer, price: Math.round(num(f.price)) };
+          if (j0) { setState(j0.gems, "stock"); delete j0.metal; delete j0.metalCost; Object.assign(j0, rec); } else st.led.jewels.push(Object.assign({ id: uid() }, rec));
           setState(rec.gems, "jewel");
         }
         persist(); closeOv();

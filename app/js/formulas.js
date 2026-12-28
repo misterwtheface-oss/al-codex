@@ -317,10 +317,10 @@
     const mt = ((c.jewelry || {}).metals || []).find((x) => x.id === metal);
     return mt ? Math.round(gv + Math.round(mt.value)) : Math.round(gv);
   }
-  // DQ-11: a jewellery sale minus its metal, shared among its gems by each gem's own value (equal shares when none has one)
-  function jewelShare(price, metalCost, values) {
-    const net = price - metalCost, S = values.reduce((s, v) => s + Math.max(v, 0), 0);
-    return values.map((v) => (S > 0 ? (net * Math.max(v, 0)) / S : net / values.length));
+  // DQ-11: a jewellery sale shared among its gems by each gem's own value (equal shares when none has one); no metal (D-090)
+  function jewelShare(price, values) {
+    const S = values.reduce((s, v) => s + Math.max(v, 0), 0);
+    return values.map((v) => (S > 0 ? (price * Math.max(v, 0)) / S : price / values.length));
   }
   /* 03_shop.md "Reputation and licences": GetAssociationFeeForLevel (c:145542070) = RoundToInt(AssociationFees[level] x
      AssociationFeeMultiplier), debited every AssociationFeePeriodDays; licences without a fee pay 0 */
