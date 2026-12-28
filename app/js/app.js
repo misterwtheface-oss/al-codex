@@ -188,6 +188,9 @@
     }
     const top = stack[stack.length - 1];
     const prev = keep ? ($(".ovb", ovRoot) || {}).scrollTop || 0 : top.scroll || 0;
+    // a redraw keeps the focused field (a phone keyboard's Next moves focus before the change that redraws fires)
+    const fa = keep && document.activeElement, fsel = fa && ovRoot.contains(fa) && fa.matches("input,select,textarea")
+      ? fa.tagName.toLowerCase() + [...fa.attributes].filter((a) => /^data-|^id$/.test(a.name)).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("") : "";
     ovRoot.innerHTML = `<div class="ov" role="dialog" aria-modal="true"><div class="ovh">${stack.length > 1 ? `<button class="btn" data-act="back">‹ Back</button>` : ""}<h2>${top.title}</h2><button class="btn" data-act="close" aria-label="Close">✕</button></div><div class="ovb">${top.render()}</div></div>`;
     ovRoot.classList.remove("hidden"); ovRoot.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
@@ -196,6 +199,8 @@
     b.scrollTop = prev;
     b.addEventListener("scroll", () => { top.scroll = b.scrollTop; }, { passive: true });
     if (top.bind) top.bind(b);
+    const fe = fsel && $(fsel, b);
+    if (fe) fe.focus({ preventScroll: true });
   }
   ovRoot.addEventListener("click", (e) => {
     if (e.target === ovRoot) { closeAll(); return; }
@@ -1850,7 +1855,9 @@
         const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
         if (p && t.dataset.wf) { p.wear = Object.assign({}, p.wear, { [t.dataset.wf]: t.dataset.wf === "day" ? Math.max(1, Math.round(num(t.value)) || 1) : t.value }); persist(); drawOv(true); return; }
         if (p && t.dataset.df2) { p.disp = Object.assign({}, p.disp, { [t.dataset.df2]: t.dataset.df2 === "day" ? Math.max(1, Math.round(num(t.value)) || 1) : t.value }); persist(); drawOv(true); return; }
-        if (p && (t.dataset.pf === "weight" || t.dataset.pf === "dmg")) { p[t.dataset.pf] = t.value; clampPiece(s, p, t.dataset.pf); persist(); drawOv(true); return; }
+        // the clamped value goes back into the field without a redraw: change fires after the keyboard's Next has moved
+        // focus on, and a redraw would drop the field it moved to
+        if (p && (t.dataset.pf === "weight" || t.dataset.pf === "dmg")) { p[t.dataset.pf] = t.value; clampPiece(s, p, t.dataset.pf); t.value = p[t.dataset.pf]; persist(); refresh(p); return; }
         if (!p || (t.tagName !== "SELECT" && t.type !== "checkbox")) return;
         p[t.dataset.pf] = t.type === "checkbox" ? t.checked : t.value;
         if (t.dataset.pf === "mineral" && (isCullet(t.value) || p.state === "scrap")) p.state = isCullet(t.value) ? "scrap" : "stock";
