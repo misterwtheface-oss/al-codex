@@ -966,6 +966,15 @@
   // and Faceting at the entry's licence and difficulty with the lit talents (P8)
   const LINE = {};
   for (const s of D.sellers) for (const l of s.lines) LINE[l.id] = { s, l };
+  /* the Auction as a purchase seller (D-094): one line per hall, holding every ore that hall lots (house and special lots,
+     03_auctions.md); which of them are on is the licence's (aucOn rule at the buy's licence) */
+  const AUC = { id: "Auction", name: "Auction", lines: D.auctions.map((a) => ({ id: "AUC:" + a.id, name: a.name, hall: a.name, licence: a.licences[0],
+    ores: D.ores.filter((o) => o.auction.some((x) => x.hall === a.name)).map((o) => ({ ore: o.id })) })) };
+  SELL[AUC.id] = AUC;
+  for (const l of AUC.lines) LINE[l.id] = { s: AUC, l };
+  const aucLot = (o, l, lic) => (l.hall ? o.auction.find((x) => x.hall === l.hall && x.min != null && x.min <= lic && lic <= (x.max != null ? x.max : 99)) : null);
+  // a line's ores at a licence: a hall lots only what that licence opens (all of them if none is open, so an old buy keeps its stone)
+  const lineOres = (l, lic) => { const all = l.ores.filter((x) => ORE[x.ore]); if (!l.hall) return all; const on = all.filter((x) => aucLot(ORE[x.ore], l, lic)); return on.length ? on : all; };
   let seq = 0;
   const uid = () => Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 5);
   const num = (v) => Math.max(0, +v || 0);
@@ -1070,6 +1079,14 @@
     if (!o) return null;
     const ln = o.soldBy.find((x) => x.line === b.line) || null, SA = atStone(o, ln, licAt(+b.day || 1)), r = SA.r, m = F.buyMult(D.calc, gameDiff(), true);
     const rd = (v) => (v == null ? null : Math.round(v * m));
+    // an auction lot (D-094): a house lot starts at the ore's cost, a special lot at its special price but never below
+    // that cost (ResolveLotStartPrice, 03_auctions.md § Start price); start prices ignore difficulty (03_shop.md
+    // "Not moved by difficulty"); the bidding sets what you pay
+    const L = LINE[b.line] && LINE[b.line].l, lot = L && L.hall ? aucLot(o, L, licAt(+b.day || 1)) : null;
+    if (lot) {
+      const sp = lot.special && lot.startPrice ? lot.startPrice[licAt(+b.day || 1)] || 0 : 0, up = (v) => (v == null ? null : Math.max(sp, Math.round(v)));
+      return { SA, o, ln, auction: true, min: up(r.costMin), avg: up(r.costAvg), max: up(r.costMax), value: r.value };
+    }
     return { SA, o, ln, min: rd(r.costMin), avg: rd(r.costAvg), max: rd(r.costMax), value: r.value };
   }
   /* a piece's expected sale (LED-4): rough = pieceRough (REV-1, the one rough-value function), cut = gem price with the Faceting tab's cut, score and weight kept */
@@ -1653,7 +1670,7 @@
       const lines = SELL[f.seller].lines;
       // default: the highest supply line the form's licence opens (lines run from low to high licence)
       if (!lines.some((l) => l.id === f.line)) f.line = (lines.filter((l) => (l.licence || 1) <= f.licence).pop() || lines[0]).id;
-      const ores = LINE[f.line].l.ores.filter((x) => ORE[x.ore]);
+      const ores = lineOres(LINE[f.line].l, f.licence);
       if (!ores.some((x) => x.ore === f.ore)) f.ore = ores[0].ore;
       const H = hostsOf(f.ore);
       if (!H.some((x) => x.id === f.host)) f.host = H.length ? H[0].id : "";
@@ -1662,15 +1679,17 @@
       const E = buyExpect(f);
       if (!E) return "";
       const paid = num(f.paid);
-      return `<table class="kv"><tr><td>Expected price</td><td class="n">${E.avg != null ? `${n0(E.avg)} <span class="dim">(${n0(E.min)}–${n0(E.max)})</span>` : "–"}</td></tr>`
+      return `<table class="kv"><tr><td>${E.auction ? "Start price" : "Expected price"}</td><td class="n">${E.avg != null ? `${n0(E.avg)} <span class="dim">(${n0(E.min)}–${n0(E.max)})</span>` : "–"}</td></tr>`
         + `<tr><td>Projected contents value</td><td class="n">${n0(E.value)}${paid ? ` <span class="${E.value < paid ? "bad" : "dim"}">(${signed(E.value - paid)})</span>` : ""}</td></tr></table>`;
     };
     const layer = { title: editId ? "Edit the purchase" : "Log a purchase" };
     layer.render = () => {
       fix();
-      const S = SELL[f.seller], ores = LINE[f.line].l.ores.filter((x) => ORE[x.ore]);
-      return `<div class="ctl"><label>Seller<select data-bf="seller">${opt(D.sellers.map((s) => [s.id, s.name]), f.seller)}</select></label>`
-        + (S.lines.length > 1 ? `<label>Supply line<select data-bf="line">${opt(S.lines.map((l) => [l.id, `${l.name} · ${licShort(l.licence)}`]), f.line)}</select></label>` : "") + `</div>`
+      const S = SELL[f.seller], ores = lineOres(LINE[f.line].l, f.licence);
+      // the Auction joins the sellers once the licence opens it (licence 4, AuctionUnlockLicenseLevel)
+      const sellers = D.sellers.concat(f.licence >= D.auctionLicence || f.seller === AUC.id ? [AUC] : []);
+      return `<div class="ctl"><label>Seller<select data-bf="seller">${opt(sellers.map((s) => [s.id, s.name]), f.seller)}</select></label>`
+        + (S.lines.length > 1 ? `<label>${S === AUC ? "Hall" : "Supply line"}<select data-bf="line">${opt(S.lines.map((l) => [l.id, `${l.name} · ${licShort(l.licence)}`]), f.line)}</select></label>` : "") + `</div>`
         + (ores.length > 1 ? `<div class="ctl"><label>Stone<select data-bf="ore">${opt(ores.map((x) => [x.ore, ORE[x.ore].name]), f.ore)}</select></label></div>` : `<p class="small"><b>${esc(ORE[f.ore].name)}</b></p>`)
         + stoneTells(ORE[f.ore], ores.map((x) => ORE[x.ore]))
         // D-073: the stone's card opens on top of the form (Back returns with the form as it was) to check what it holds
