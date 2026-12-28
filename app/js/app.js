@@ -1627,14 +1627,10 @@
       const o = (m) => `<option value="${esc(m.id)}"${m.id === cur ? " selected" : ""}>${esc(m.name)}</option>`;
       return `<optgroup label="In this stone">${a.map(o).join("")}</optgroup><optgroup label="Other minerals">${b.map(o).join("")}</optgroup>`;
     };
-    /* piece limits (D-073): breakage 0-100 %; a weight above 0 and at most the stone's logged weight and the mineral's
-       largest piece in this stone where the size is decoded (sizeEst false), at the licence held on the buy's day (stoneOf
-       abundance). No piece count limit (D-084): a gem cut apart with a fretsaw becomes several separate pieces */
-    const gemAt = (s, mid) => {
-      const o = !s.start && !s.gift && ORE[s.ore], g = o && o.minerals.find((x) => x.id === mid);
-      return g ? buyExpect(s).SA.x(g) : null;
-    };
-    const maxW = (s, p) => { const g = gemAt(s, p.mineral), c = [num(s.weight) || Infinity]; if (g && !g.sizeEst && g.maxPiece) c.push(g.maxPiece); return Math.min(...c); };
+    /* piece limits (D-073): breakage 0-100 %; a weight above 0 and at most the stone's logged weight. No cap at the
+       mineral's rolled target size (D-087): the habit builder keeps the shape closest to the target, which can overshoot
+       it. No piece count limit (D-084): a gem cut apart with a fretsaw becomes several separate pieces */
+    const maxW = (s) => num(s.weight) || Infinity;
     const clampPiece = (s, p, k) => {
       if (k === "dmg") p.dmg = Math.min(100, Math.max(0, num(p.dmg)));
       if (k === "weight") { const w = num(p.weight), mx = maxW(s, p); p.weight = w <= 0 ? (p.weight === "" ? "" : 1) : Math.min(w, mx); }
