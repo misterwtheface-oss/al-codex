@@ -190,7 +190,7 @@
     const prev = keep ? ($(".ovb", ovRoot) || {}).scrollTop || 0 : top.scroll || 0;
     // a redraw keeps the focused field (a phone keyboard's Next moves focus before the change that redraws fires)
     const fa = keep && document.activeElement, fsel = fa && ovRoot.contains(fa) && fa.matches("input,select,textarea")
-      ? fa.tagName.toLowerCase() + [...fa.attributes].filter((a) => /^data-|^id$/.test(a.name)).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("") : "";
+      ? fa.tagName.toLowerCase() + [...fa.attributes].filter((a) => /^data-|^id$/.test(a.name) && a.name !== "data-was").map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("") : "";
     ovRoot.innerHTML = `<div class="ov" role="dialog" aria-modal="true"><div class="ovh">${stack.length > 1 ? `<button class="btn" data-act="back">‹ Back</button>` : ""}<h2>${top.title}</h2><button class="btn" data-act="close" aria-label="Close">✕</button></div><div class="ovb">${top.render()}</div></div>`;
     ovRoot.classList.remove("hidden"); ovRoot.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
@@ -202,6 +202,26 @@
     const fe = fsel && $(fsel, b);
     if (fe) fe.focus({ preventScroll: true });
   }
+  /* a number field (page or overlay) empties when focus enters it, so typing replaces the value; left empty, the old value comes back
+     (a change to "" is swallowed and the old value re-announced as input, so the form's state follows) */
+  const NUMF = 'input[type="number"]';
+  document.addEventListener("focusin", (e) => {
+    const t = e.target;
+    if (!t.matches(NUMF) || t.dataset.was != null || t.value === "") return;
+    t.dataset.was = t.value; t.value = "";
+  });
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (!t.matches(NUMF) || t.dataset.was == null || t.value !== "") return;
+    t.value = t.dataset.was; delete t.dataset.was; e.stopImmediatePropagation();
+    t.dispatchEvent(new Event("input", { bubbles: true }));
+  }, true);
+  document.addEventListener("focusout", (e) => {
+    const t = e.target;
+    if (!t.matches(NUMF) || t.dataset.was == null) return;
+    if (t.value === "") t.value = t.dataset.was;
+    delete t.dataset.was;
+  });
   ovRoot.addEventListener("click", (e) => {
     if (e.target === ovRoot) { closeAll(); return; }
     const a = e.target.closest("[data-act]");
