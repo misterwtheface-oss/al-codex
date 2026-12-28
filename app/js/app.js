@@ -555,10 +555,13 @@
         const r9 = reachOf(g, L9), base = 1 + e.gems.filter((x) => sgn * F.delta(e.op, x.value) > sgn * F.delta(e.op, g.value)).length;
         if (!r9 || r9[0] < cap || base === 1) return "";
         const at = 1 + e.gems.filter((x) => reachGain(e, x, L9) > reachGain(e, g, L9)).length;
-        return `<div class="small ok">Lower base (#${base}), reaches the ${cap} g cap: #${at} of ${e.gems.length} at max size</div>`;
+        return `<div class="small ok">Lower base (#${base}), cuts ${cap} g: #${at} of ${e.gems.length} cuttable</div>`;
       };
-      return `<div class="win"><div class="title">Gems ranked by strength reached</div><table class="kv"><tr><th>Gem</th><th class="n">Base</th><th class="n">At best</th><th class="n">From</th></tr>`
-        + gs.map((g) => { const r = reachOf(g); return `<tr class="${r ? "" : "dim"}"><td>${mlink(g.id)}${g.beneficial ? "" : ` <span class="bad small">drawback</span>`}${r ? `<div class="small dim">up to ${r[0]} g</div>` : ""}${capNote(g)}${bar(Math.max(0, reachGain(e, g)), gmax)}</td><td class="n">${fmtEff(e.op, g.value)}</td><td class="n">${r ? fmtEff(e.op, r[1]) : "–"}</td><td class="n">${licBadge(g.firstLicence)}</td></tr>`; }).join("")
+      /* reach (D-095): [cuttable g, value, largest g, value as if a compact crystal, form]; a geode wall keeps ~20% of a
+         chunk where a compact crystal keeps ~50% (user-observed retention, extract build_codex.py KEEP_*) */
+      const gcell = (v, w, wall) => `${fmtEff(e.op, v)}<div class="small dim">${w} g${wall ? "<br>geode wall" : ""}</div>`;
+      return `<div class="win"><div class="title">Gems ranked by cuttable strength</div><table class="kv"><tr><th>Gem</th><th class="n">Base</th><th class="n">Max size</th><th class="n">Cuttable</th><th class="n">From</th></tr>`
+        + gs.map((g) => { const r = reachOf(g); return `<tr class="${r ? "" : "dim"}"><td>${mlink(g.id)}${g.beneficial ? "" : ` <span class="bad small">drawback</span>`}${capNote(g)}${bar(Math.max(0, reachGain(e, g)), gmax)}</td><td class="n">${fmtEff(e.op, g.value)}</td><td class="n">${r ? gcell(r[3], r[2]) : "–"}</td><td class="n">${r ? gcell(r[1], r[0], r[4] === "wall") : "–"}</td><td class="n">${licBadge(g.firstLicence)}</td></tr>`; }).join("")
         + `</table></div>`;
     } };
   }
@@ -809,9 +812,9 @@
       const b = bestOpen(e), L9 = D.licences.length;
       const top = e.gems.filter((g) => g.beneficial && reachOf(g, L9)).sort((x, y) => reachGain(e, y, L9) - reachGain(e, x, L9))[0];
       const later = top && (!b || (top.id !== b.id && reachGain(e, top, L9) > reachGain(e, b, L9))) && !licOn(top.firstLicence);
-      const sub = b ? `Best open: ${gemTag(b.id)} ${fmtEff(e.op, b.value)} · up to ${reachOf(b)[0]} g${later ? ` · strongest later: ${gemTag(top.id)} (${esc(licShort(top.firstLicence))})` : ""}`
+      const sub = b ? `Best open: ${gemTag(b.id)} ${fmtEff(e.op, b.value)} · ${reachOf(b)[0]} g${reachOf(b)[4] === "wall" ? " geode wall" : ""}${later ? ` · strongest later: ${gemTag(top.id)} (${esc(licShort(top.firstLicence))})` : ""}`
         : `${e.gems.length} gem${e.gems.length > 1 ? "s" : ""}, none sold at your licences${e.gems.some((g) => !g.firstLicence) ? " (story or quest only)" : ""}`;
-      return `<li class="row${b || !e.gems.some((g) => g.beneficial) ? "" : " off"}" data-open="e:${e.attribute}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(e.name)}</div><div class="sub">${sub}</div></div><div class="val">${b ? fmtEff(e.op, reachOf(b)[1]) : "–"}<div class="small dim">at best</div></div></li>`;
+      return `<li class="row${b || !e.gems.some((g) => g.beneficial) ? "" : " off"}" data-open="e:${e.attribute}" style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${esc(e.name)}</div><div class="sub">${sub}</div></div><div class="val">${b ? fmtEff(e.op, reachOf(b)[1]) : "–"}<div class="small dim">cuttable</div></div></li>`;
     };
     return `<div class="win"><div class="title">Effects</div><ul class="rows">${good.map(row).join("")}</ul></div>`
       + (bad.length ? `<div class="win"><div class="title">Drawbacks only</div><ul class="rows">${bad.map(row).join("")}</ul></div>` : "");
