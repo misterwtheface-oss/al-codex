@@ -68,6 +68,10 @@ main { max-width: 900px; margin: 0 auto; padding: 10px 10px 20px; }
 .title::before, .title::after { content: ""; flex: 1; height: 15px; background: var(--ui-deco) right center / auto 15px no-repeat; image-rendering: auto; min-width: 20px; }
 .title::after { transform: scaleX(-1); }
 h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; color: var(--al-head); }
+/* cabinet / wear groups: group name (h3), each slot type once as a subheader with its slot icon, entries indented under it */
+.slh { display: flex; align-items: center; margin: 6px 0 0 10px; font-size: 13px; font-weight: 600; color: var(--al-label); }
+.slh + .rows { margin-left: 24px; }
+.slh + .rows .row { padding: 6px; }
 .dim { color: var(--al-dim); }
 .small { font-size: 13px; }
 

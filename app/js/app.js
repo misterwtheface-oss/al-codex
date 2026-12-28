@@ -1143,22 +1143,28 @@
   const DISP_LIC = Math.min(...DS.cabinets.filter((c) => !c.cost && c.units.includes("Mineral")).map((c) => c.licence));
   const dispOpen = () => licAt(dayCount()) >= DISP_LIC;
   const slotIcon = (g, t) => (D.slotIcons[g][t] ? `<img class="ci" src="${esc(D.slotIcons[g][t])}" alt="">` : "");
-  // every unit of the cabinets owned, each with what sits in it (or empty); items with no valid unit come last
-  function cabinetRows() {
+  /* a cabinet or wear group (user 2026-12-28): its name, then each slot type once as a subheader with the slot icon, the
+     entries of that type under it */
+  const slotGroup = (name, g, units, label) => `<h3>${esc(name)}</h3>` + [...new Set(units.map((u) => u.t))].map((t) =>
+    `<div class="slh">${slotIcon(g, t)}${esc(label(t))}</div><ul class="rows">${units.filter((u) => u.t === t).map((u) => u.html).join("")}</ul>`).join("");
+  const unitName = (t) => UNIT_N[t].replace(/^./, (ch) => ch.toUpperCase());
+  // every unit of the cabinets owned (relic cabinets or the rest), each with what sits in it (or Empty), one line per entry;
+  // items with no valid unit come last
+  function cabinetRows(relic) {
     const where = new Map();
-    for (const { s, p } of allPieces()) if (p.state === "display") where.set(p, { attr: `data-ledstone="${esc(s.id)}"`, tag: pieceTag(p), sub: `${isCut(p) ? "cut" : "rough"} · from ${esc(stoneName(s))}`, al: pieceAllure(p) });
-    for (const j of st.led.jewels) if (j.state === "display") where.set(j, { attr: `data-ledjewel="${esc(j.id)}"`, tag: jewelTag(j), sub: gemsTxt(j), al: jewelAllure(j) });
-    for (const { s, r } of allRelics()) if (r.state === "display") where.set(r, { attr: `data-ledstone="${esc(s.id)}"`, tag: relicTag(r), sub: `relic · from ${esc(stoneName(s))}`, al: 0 });
+    if (!relic) {
+      for (const { s, p } of allPieces()) if (p.state === "display") where.set(p, { attr: `data-ledstone="${esc(s.id)}"`, tag: pieceTag(p), sub: `${isCut(p) ? "cut" : "rough"} · from ${esc(stoneName(s))}`, al: pieceAllure(p) });
+      for (const j of st.led.jewels) if (j.state === "display") where.set(j, { attr: `data-ledjewel="${esc(j.id)}"`, tag: jewelTag(j), sub: gemsTxt(j), al: jewelAllure(j) });
+    } else for (const { s, r } of allRelics()) if (r.state === "display") where.set(r, { attr: `data-ledstone="${esc(s.id)}"`, tag: relicTag(r), sub: `relic · from ${esc(stoneName(s))}`, al: null });
     const bySlot = new Map([...where.keys()].filter(slotOk).map((x) => [x.disp.slot, x]));
     let h = "";
-    for (const c of DS.cabinets.filter(cabOwned)) {
-      h += `<h3>${esc(c.name)}</h3><ul class="rows">` + c.units.map((u, i) => {
-        const id = c.id + "#" + i, x = bySlot.get(id), w = x && where.get(x), lab = `${slotIcon("disp", u)}${esc(slotLabel(id).split(" · ")[1].replace(/^./, (ch) => ch.toUpperCase()))}`;
-        return w ? row(w.attr, w.tag, `<div class="sub">${lab} · ${w.sub} · since day ${(x.disp || {}).day || 1}</div>`, n0(w.al)) : row("", `<span class="dim">Empty</span>`, `<div class="sub">${lab}</div>`, "");
-      }).join("") + `</ul>`;
-    }
+    for (const c of DS.cabinets.filter((c) => cabOwned(c) && c.units.includes("Relic") === !!relic))
+      h += slotGroup(c.name, "disp", c.units.map((u, i) => {
+        const x = bySlot.get(c.id + "#" + i), w = x && where.get(x);
+        return { t: u, html: w ? row(w.attr, w.tag, "", w.al == null ? "" : n0(w.al)) : row("", `<span class="dim">Empty</span>`, "", "") };
+      }), unitName);
     const lost = [...where.keys()].filter((x) => !slotOk(x));
-    if (lost.length) h += `<h3 class="warn">No cabinet slot</h3><ul class="rows">${lost.map((x) => { const w = where.get(x); return row(w.attr, w.tag, `<div class="sub">${w.sub} · log the cabinet purchase or take it down</div>`, n0(w.al)); }).join("")}</ul>`;
+    if (lost.length) h += `<h3 class="warn">No cabinet slot</h3><ul class="rows">${lost.map((x) => { const w = where.get(x); return row(w.attr, w.tag, `<div class="sub">${w.sub} · log the cabinet purchase or take it down</div>`, w.al == null ? "" : n0(w.al)); }).join("")}</ul>`;
     return h;
   }
   const dispItems = () => [...allPieces().filter((x) => x.p.state === "display").map((x) => x.p), ...st.led.jewels.filter((j) => j.state === "display"),
@@ -1420,16 +1426,9 @@
   const wornOf = (p) => wornEffects(p.mineral, pieceExp(Object.assign({}, p, { state: "stock" })).power || 0);
   const effList = (e) => e.map((x) => `${esc(x.name)} ${fmtEff(x.op, x.value)}`).join(" · ");
   const effTxt = (p) => { const e = wornOf(p); return e.length ? `<div class="small dim">Worn: ${effList(e)}</div>` : ""; };
-  /* jewellery held (LED-57): pieces not yet sold, newest first; sold ones stay on their days */
-  function jewelFold() {
-    const held = st.led.jewels.filter((j) => j.state !== "sold").sort((a, b) => b.day - a.day), canMake = jewelOpen() && allPieces().some((x) => x.p.state === "stock" && isCut(x.p));
-    const b = (held.length ? `<ul class="rows">${held.map((j) => row(`data-ledjewel="${esc(j.id)}"`, jewelTag(j), `<div class="sub">${gemsTxt(j)} · ${jewelFate(j)}</div>`, n0(jewelValue(j)))).join("")}</ul>`
-      : `<p class="small dim">${canMake ? "No jewellery held." : "No jewellery held. Cut a gem from its stone to set it."}</p>`)
-      + `<div class="ctl"><button class="btn" data-led="makejewel"${canMake ? "" : " disabled"}>Make jewellery</button></div>`;
-    return fold("!led:jewel", "win lw", `<div class="title">Jewellery</div><span class="small dim fsum">${held.length} held</span>`, b);
-  }
-  /* worn jewellery and relics in cabinets (D-088, D-097), and what they add on top of the talents: 04 "Modifier stacking", one
-     group each for Talent, Adornment (worn, stackable forced, soft caps) and Relic (each relic's own stackable / select-max flags) */
+  /* worn jewellery (D-088, D-097), and what it and the relics in cabinets add on top of the talents: 04 "Modifier stacking", one
+     group each for Talent, Adornment (worn, stackable forced, soft caps) and Relic (each relic's own stackable / select-max flags);
+     the relics themselves are listed in Shop Relics */
   function bonusFold() {
     const worn = st.led.jewels.filter((j) => j.state === "worn"), rel = allRelics().filter((x) => x.r.state === "display" && RELIC[x.r.relic]);
     const G = {}, put = (a, g, m) => { (G[a] = G[a] || { Talent: [], Adornment: [], Relic: [] })[g].push(m); };
@@ -1437,16 +1436,16 @@
     for (const { r } of rel) (RELIC[r.relic].mods || []).forEach((m) => put(m.attribute, "Relic", m));
     for (const t of TREE) if (lit.has(t.id)) for (const e of t.effects) if (G[e.attribute]) G[e.attribute].Talent.push({ op: e.op, value: e.value, stackable: true });
     let b = "";
-    // LED-59: every wear slot open to the shop (its type craftable), with the piece worn in it or empty
+    // LED-59: every wear slot open to the shop (its type craftable), grouped by type, with the piece worn in it or Empty
     const wslots = D.slots.filter((sl) => typeOpen(sl.type) || worn.some((j) => (j.wear || {}).slot === sl.id));
-    if (wslots.length) b += `<h3>Worn</h3><ul class="rows">${wslots.map((sl) => { const j = worn.find((x) => (x.wear || {}).slot === sl.id), lab = `${slotIcon("wear", sl.type)}${esc(sl.name)}`;
-      if (!j) return row("", `<span class="dim">Empty</span>`, `<div class="sub">${lab}</div>`, "");
+    if (wslots.length) b += slotGroup("Wear slots", "wear", wslots.map((sl) => { const j = worn.find((x) => (x.wear || {}).slot === sl.id);
+      if (!j) return { t: sl.type, html: row("", `<span class="dim">Empty</span>`, `<div class="sub">${esc(sl.name)}</div>`, "") };
       const e = jewelWorn(j);
-      return row(`data-ledjewel="${esc(j.id)}"`, jewelTag(j), `<div class="sub">${lab}${e.length ? " · " + effList(e) : ""}</div>`, e.length ? fmtEff(e[0].op, e[0].value) : ""); }).join("")}</ul>`;
-    if (rel.length) b += `<h3>Relic cabinets</h3><ul class="rows">${rel.map(({ s, r }) => row(`data-ledstone="${esc(s.id)}"`, relicTag(r), `<div class="sub">${esc(RELIC[r.relic].effects.join(" · ") || "no effect")}</div>`, "")).join("")}</ul>`;
+      return { t: sl.type, html: row(`data-ledjewel="${esc(j.id)}"`, jewelTag(j), `<div class="sub">${esc(sl.name)}${e.length ? " · " + effList(e) : ""}</div>`, e.length ? fmtEff(e[0].op, e[0].value) : "") }; }),
+      (t) => (t === "Crown" ? "Headpiece" : t));
     const keys = Object.keys(G).filter((a) => TATTR[a]);
     if (keys.length) {
-      b += `<h3>Bonuses in effect</h3><table class="kv"><tr><th>Attribute</th><th class="n">Talents</th><th class="n">In effect</th></tr>`;
+      b += `${wslots.length ? "<h3>Bonuses in effect</h3>" : ""}<table class="kv"><tr><th>Attribute</th><th class="n">Talents</th><th class="n">In effect</th></tr>`;
       for (const a of keys) {
         const A = TATTR[a], g = G[a], t = F.stackGroups(A, [{ mods: g.Talent }]).value;
         const v = F.stackGroups(A, [{ mods: g.Talent }, { mods: g.Adornment, adornment: true }, { mods: g.Relic }]).value;
@@ -1454,8 +1453,9 @@
       }
       b += `</table>`;
     }
-    if (!b) b = `<p class="small dim">${jewelOpen() ? "Nothing worn and no relic in a cabinet. Wear a jewellery piece or display a relic from its stone." : "No relic in a cabinet. Display a relic from its stone."}</p>`;
-    return fold("!led:worn", "win lw", `<div class="title">Worn and relics</div><span class="small dim fsum">${worn.length} of ${D.slots.filter((sl) => typeOpen(sl.type)).length} worn · ${rel.length} relic${rel.length === 1 ? "" : "s"}</span>`, b);
+    if (!b) return "";
+    // before jewellery opens, only the relics' bonuses show, under their own title
+    return fold("!led:worn", "win lw", wslots.length ? `<div class="title">Worn</div><span class="small dim fsum">${worn.length} of ${D.slots.filter((sl) => typeOpen(sl.type)).length} worn</span>` : `<div class="title">Bonuses in effect</div>`, b);
   }
   const row = (attr, name, sub, val, cls) => `<li class="row" ${attr} style="grid-template-columns:1fr auto"><div style="min-width:0"><div class="nm">${name}</div>${sub}</div><div class="val ${cls || ""}">${val}</div></li>`;
   const pieceFate = (p, cr) => (p.state === "sold" && p.sale ? `sold ${n0(num(p.sale.price))}, day ${p.sale.day}` : p.state === "jewel" ? `in ${jewelOf(p.id) ? esc(jewelName(jewelOf(p.id))) + ", " + jewelFate(jewelOf(p.id), cr[p.id]) : `jewellery, ${n0(cr[p.id] || 0)}`}` : p.state === "broken" ? "broken" : p.state === "scrap" ? "cullet, worth 0" : p.state === "display" ? `on display, Allure ${pieceAllure(p)}` : "in stock");
@@ -1530,13 +1530,19 @@
       + (OB.cut || OB.jewel || OB.whole ? `<p class="small dim">Not counted: ${[OB.cut ? `${OB.cut} cut gem${OB.cut > 1 ? "s" : ""} (he buys rough ore only)` : "", OB.jewel ? `${OB.jewel} jewellery piece${OB.jewel > 1 ? "s" : ""}` : "", OB.whole ? `${OB.whole} unchiselled stone${OB.whole > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")}.</p>` : ""));
     // LED-38: Shop Allure from the displayed pieces; its level adds guests and a sale bonus, and licences from 3 ask an Allure to register
     const al = allureAt(days), AL = allureLevel(al), ALn = D.attraction.levels.find((l) => l.need > al), nextLic = LIC[licAt(days) + 1], needLic = nextLic && D.attraction.licence[nextLic.level];
-    if (dispOpen() || dispItems().length) h += fold("!led:allure", "win lw", `<div class="title">Shop Allure</div><span class="small dim fsum">${n0(al)} · level ${AL.level}</span>`, `<table class="kv"><tr><td>On display</td><td class="n">${n0(al)}<div class="small dim">level ${AL.level}${AL.guests ? ` · +${AL.guests} guest${AL.guests > 1 ? "s" : ""} a day` : ""}${AL.sellBonus ? ` · +${pct(AL.sellBonus)} sale price` : ""}</div></td></tr>`
+    if (dispOpen() || dispItems().some((x) => !x.relic)) h += fold("!led:allure", "win lw", `<div class="title">Shop Allure</div><span class="small dim fsum">${n0(al)} · level ${AL.level}</span>`, `<table class="kv"><tr><td>On display</td><td class="n">${n0(al)}<div class="small dim">level ${AL.level}${AL.guests ? ` · +${AL.guests} guest${AL.guests > 1 ? "s" : ""} a day` : ""}${AL.sellBonus ? ` · +${pct(AL.sellBonus)} sale price` : ""}</div></td></tr>`
       + (ALn ? `<tr><td>Next level</td><td class="n">${n0(ALn.need)} <span class="small dim">${n0(ALn.need - al)} more</span></td></tr>` : "")
       + (needLic ? `<tr><td>${licBadge(nextLic.level)} asks</td><td class="n ${al < needLic ? "warn" : "ok"}">${n0(needLic)}${al < needLic ? ` <span class="small dim">${n0(needLic - al)} more</span>` : ""}</td></tr>` : "") + `</table>`
-      + cabinetRows());
-    if (jewelOpen() || st.led.jewels.length) h += jewelFold();
+      + cabinetRows(false));
+    /* Shop Relics: the relic cabinets, apart from Allure (relics add 0). Relic I is free and opens with the first relic found
+       (BP_DisplayCabinetCtl_AntiqueA PollRelicTutorial 0519-0670: tutorial history holds ObtainRelic), not at Silver
+       (03_shop.md § Display cabinet slots), so the section shows once a relic is logged */
+    const relShown = allRelics().filter((x) => x.r.state === "display").length;
+    if (allRelics().length) h += fold("!led:relics", "win lw", `<div class="title">Shop Relics</div><span class="small dim fsum">${relShown} on display</span>`, cabinetRows(true));
     h += bonusFold();
-    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage stock</button><button class="btn" data-led="trends">View trends</button></div>`;
+    const canMake = jewelOpen() && allPieces().some((x) => x.p.state === "stock" && isCut(x.p));
+    h += `<div class="ctl"><button class="btn" data-led="nextday">Start day ${days + 1}</button><button class="btn" data-led="inv">Manage stock</button>`
+      + (jewelOpen() ? `<button class="btn" data-led="makejewel"${canMake ? "" : " disabled"}>Make jewellery</button>` : "") + `<button class="btn" data-led="trends">View trends</button></div>`;
     let run = 0;
     const tot = {};
     for (let d = 1; d <= days; d++) { run += byDay[d] ? byDay[d].net : 0; tot[d] = run; }
@@ -1555,29 +1561,34 @@
     return h;
   }
 
-  /* inventory (LED-29): every stone logged (bought, starting, free), newest first, with its pieces' fates and net;
-     filtered by status, source and mineral (kept in the browser); a stone opens its card */
-  const INV_STATUS = [["open", "Still in stock"], ["done", "Finished"], ["all", "Every stone"]];
-  const INV_SOURCE = [["all", "Bought and free"], ["bought", "Bought"], ["free", "Free"]];
+  /* inventory (LED-29): every stone logged (bought, starting, free) and every jewellery piece made, newest first, with
+     their fates and value; filtered by status, kind and mineral (kept in the browser); a row opens its card. Jewellery not
+     worn or on display lives here (user 2026-12-28), like the pieces of a stone */
+  const INV_STATUS = [["open", "Still in stock"], ["done", "Finished"], ["all", "Everything"]];
+  const INV_KIND = [["all", "Stones and jewellery"], ["stones", "Every stone"], ["bought", "Bought stones"], ["free", "Free stones"], ["jewel", "Jewellery"]];
+  const jewelRow = (j) => row(`data-ledjewel="${esc(j.id)}"`, jewelTag(j), `<div class="sub">made day ${j.day} · ${gemsTxt(j)}</div><div class="sub">${jewelFate(j)}</div>`, n0(jewelValue(j)));
   function invLayer() {
     const f = (st.inv = Object.assign({ status: "open", source: "all", mineral: "" }, st.inv));
+    if (!INV_KIND.some((k) => k[0] === f.source)) f.source = "all";
     return { title: "Inventory", render: () => {
       const cr = credits(), L = st.led;
+      const jewelMins = (j) => j.gems.map((id) => { const x = gemOf(id); return x && x.p.mineral; });
       const mins = [...new Set(allPieces().map((x) => x.p.mineral))].filter((m) => MIN[m]).sort((a, b) => mname(a).localeCompare(mname(b)));
       if (f.mineral && !mins.includes(f.mineral)) f.mineral = "";
-      const list = L.stones.filter((s) => {
-        const open = stoneOpen(s);
-        return (f.status === "all" || (f.status === "open") === open)
-          && (f.source === "all" || (f.source === "free") === !!(s.start || s.gift))
-          && (!f.mineral || s.pieces.some((p) => p.mineral === f.mineral));
-      }).sort((a, b) => b.day - a.day);
-      return `<div class="ctl"><label>Show<select data-inv="status">${opt(INV_STATUS, f.status)}</select></label><label>Source<select data-inv="source">${opt(INV_SOURCE, f.source)}</select></label>`
+      const okStatus = (open) => f.status === "all" || (f.status === "open") === open;
+      const stones = f.source === "jewel" ? [] : L.stones.filter((s) => okStatus(stoneOpen(s))
+          && (f.source === "all" || f.source === "stones" || (f.source === "free") === !!(s.start || s.gift))
+          && (!f.mineral || s.pieces.some((p) => p.mineral === f.mineral))).map((s) => ({ day: s.day, html: stoneRow(s, cr, true) }));
+      const jewels = f.source === "all" || f.source === "jewel" ? L.jewels.filter((j) => okStatus(j.state === "stock") && (!f.mineral || jewelMins(j).includes(f.mineral)))
+        .map((j) => ({ day: j.day, html: jewelRow(j) })) : [];
+      const list = stones.concat(jewels).sort((a, b) => b.day - a.day);
+      return `<div class="ctl"><label>Show<select data-inv="status">${opt(INV_STATUS, f.status)}</select></label><label>Kind<select data-inv="source">${opt(INV_KIND, f.source)}</select></label>`
         + `<label>Mineral<select data-inv="mineral">${opt([["", "Any mineral"]].concat(mins.map((m) => [m, mname(m)])), f.mineral)}</select></label></div>`
-        + (list.length ? `<ul class="rows">${list.map((s) => stoneRow(s, cr, true)).join("")}</ul>` : `<p class="dim">No stone matches.</p>`);
+        + (list.length ? `<ul class="rows">${list.map((x) => x.html).join("")}</ul>` : `<p class="dim">Nothing matches.</p>`);
     },
     bind: (el) => {
       el.addEventListener("change", (e) => { const k = e.target.dataset.inv; if (k) { f[k] = e.target.value; persist(); drawOv(true); } });
-      el.addEventListener("click", (e) => { const b = e.target.closest("[data-ledstone]"); if (b) openOv(stoneLayer(b.dataset.ledstone)); });
+      el.addEventListener("click", (e) => { const b = e.target.closest("[data-ledstone],[data-ledjewel]"); if (b) openOv(b.dataset.ledjewel ? jewelLayer(b.dataset.ledjewel) : stoneLayer(b.dataset.ledstone)); });
     } };
   }
 
