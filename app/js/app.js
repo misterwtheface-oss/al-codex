@@ -549,7 +549,7 @@
   const buyHit = () => { const q = (st.buyQ || "").trim().toLowerCase(); return q ? (o) => o.minerals.some((g) => MIN[g.id] && MIN[g.id].name.toLowerCase().includes(q)) : null; };
   /* By seller (BUY-7, BUY-8): one header per seller with the lit half of their guest sprite; supply lines fold under it */
   // Open all / Close all over a list of folds; pinned under the header on Buying (D-085), where the list runs long
-  const foldAllBar = (pin) => `<p class="small${pin ? " foldbar" : ""}"><a class="link" href="#" data-foldall="1">Open all</a> · <a class="link" href="#" data-foldall="0">Close all</a></p>`;
+  const foldAllBar = (pin) => `<div class="ctl acts${pin ? " foldbar" : ""}"><button class="btn" data-foldall="1">Open all</button><button class="btn" data-foldall="0">Close all</button></div>`;
   function buyBySeller() {
     const hit = buyHit(), keep = (l) => (hit ? Object.assign({}, l, { ores: l.ores.filter((x) => ORE[x.ore] && hit(ORE[x.ore])) }) : l);
     let h = "";
