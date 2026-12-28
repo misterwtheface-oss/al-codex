@@ -60,6 +60,15 @@ CODEX_ICONS = [('gemLevel', 'CharacterAndItem/ItemSystem/Textures/T_Icon_Achieve
                ('material', 'UIMisc/Texture/T_Icon_Ore'), ('physical', 'UIMisc/Texture/T_Icon_Chisel'),
                ('acid', 'UIMisc/Texture/T_Icon_JewelryDesign_AlchemyFlask'), ('ability', 'UIMisc/Texture/T_Icon_DiamondRing')]
 codex_icons = {k: sh.ship('assets/tex/GCMC/Content/AGCMC/' + p_ + '.png', 'codex', k, size=48) for k, p_ in CODEX_ICONS}
+# slot icons (LED-59): wear slots by jewellery type = WBP_JewelrySlot 0210-0335 (switch on DA_Slot.JewelryType); display units
+# by EDisplayUnitType = BP_DisplayUnit DisplayRuntime icon map
+WEAR_ICONS = [('Necklace', 'UIMisc/Texture/T_Icon_Necklace'), ('Ring', 'UIMisc/Texture/T_Icon_DiamondRing'),
+              ('Earring', 'UIMisc/Texture/T_Icon_SingleEarring'), ('Crown', 'UIMisc/Texture/T_Icon_JewelryDesign_CrownGem')]
+DISP_ICONS = [('Relic', 'UIMisc/Texture/T_Icon_Relic'), ('Mineral', 'UIMisc/Texture/T_Icon_Ore'), ('FacetedGem', 'UIMisc/Texture/T_Icon_CutDiamond'),
+              ('Ring', 'UIMisc/Texture/T_Icon_Ring'), ('Necklace', 'UIMisc/Texture/T_Icon_Necklace'), ('Earring', 'UIMisc/Texture/T_Icon_DropEarrings'),
+              ('Any', 'CharacterAndItem/ItemSystem/Textures/T_ItemIcon_RandomDice')]
+slot_icons = {'wear': {k: sh.ship('assets/tex/GCMC/Content/AGCMC/' + p_ + '.png', 'slot', 'w' + k, size=48) for k, p_ in WEAR_ICONS},
+              'disp': {k: sh.ship('assets/tex/GCMC/Content/AGCMC/' + p_ + '.png', 'slot', 'd' + k, size=48) for k, p_ in DISP_ICONS}}
 
 fam_icon = {}
 for f in codex['families']:
@@ -178,6 +187,7 @@ data = {
     'attraction': codex['attraction'],
     'houseUpgrades': codex['houseUpgrades'],
     'displaySlots': codex['displaySlots'],
+    'slotIcons': {g: {k: sh.ver(v) for k, v in m.items()} for g, m in slot_icons.items()},
     'relics': codex['relics'],
     'selling': codex['selling'],
     'talents': tal,
@@ -195,7 +205,7 @@ for m in minerals:
     for b in (m.get('extraction') or {}).get('best', []):
         if b['rock'] not in ids: errors.append('mineral %s best rock %s not in codex' % (m['id'], b['rock']))
 sh.check([f['icon'] for f in data['families'] if f['icon']] + [l['icon'] for l in data['licences'] if l['icon']]
-         + [v for v in data['ui'].values() if v] + list(data['codexIcons'].values()) + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')]
+         + [v for v in data['ui'].values() if v] + list(data['codexIcons'].values()) + [v for g in data['slotIcons'].values() for v in g.values()] + [s_['portrait'] for s_ in data['sellers'] if s_.get('portrait')]
          + [c['portrait'] for c in data['selling']['customers'] if c.get('portrait')]
          + [s_['portrait'] for s_ in data['itemSellers'] if s_['portrait']] + [g['icon'] for s_ in data['itemSellers'] for g in s_['goods'] if g['icon']]
          + [t['icon'] for t in data['toolUpgrades'] if t['icon']] + list(tal['frames'].values()) + [t['icon'] for t in tal['tree']])
