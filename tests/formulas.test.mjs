@@ -234,5 +234,11 @@ near("levelKey %g", F.levelKey({ rock: 1.0038, count: 1.0447, size: 1 }) === "1.
 near("jewellery 500+400+300", F.jewelryValue(AL.calc, [500, 400, 300]), 983, 0);
 near("jewellery + Gold", F.jewelryValue(AL.calc, [500, 400, 300], "JewelryMaterial_Gold"), 1283, 0);
 near("jewellery one gem + Iron", F.jewelryValue(AL.calc, [700], "JewelryMaterial_Iron"), 800, 0);
+// D-088, 04 "Modifier stacking" step 3: a group with no stackable modifier keeps only its largest (select-max); groups multiply
+const relicNS = [{ op: "Multiply", value: 1.07, selectMax: true }, { op: "Multiply", value: 1.03, selectMax: true }];
+near("relic select-max keeps x1.07", F.stackGroups(std, [{ mods: relicNS }]).value, 1.07);
+near("relic stackable adds excess", F.stackGroups(std, [{ mods: relicNS.map((m) => Object.assign({}, m, { stackable: true })) }]).value, 1.10);
+near("talent x1.05 x relic x1.07 groups multiply", F.stackGroups(std, [{ mods: [{ op: "Multiply", value: 1.05, stackable: true }] }, { mods: relicNS }]).value, 1.05 * 1.07);
+near("stack = one stackable group", F.stack(std, relicNS).value, F.stackGroups(std, [{ mods: relicNS.map((m) => Object.assign({}, m, { stackable: true })) }]).value);
 console.log(fails ? `${fails} failed` : "all passed");
 process.exit(fails ? 1 : 0);

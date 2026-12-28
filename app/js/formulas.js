@@ -41,29 +41,47 @@
      attr = {base, min, max, stackClass: 'standard'|'chance'|'reduction'}; mods = [{op, value}];
      adornment = true when the group is jewellery/gems (soft caps apply). Returns {value, additive, factor}. */
   function stack(attr, mods, adornment) {
+    return stackGroups(attr, [{ mods: mods.map((m) => Object.assign({}, m, { stackable: true })), adornment }]);
+  }
+  /* step 3, the per-group pick, done apart for additive and multiplicative ops: any bStackable -> all count; else
+     bSelectMax -> only the largest effect (|v|, |1 - f|); else only the newest (last in the list) */
+  function pick(mods) {
+    if (!mods.length || mods.some((m) => m.stackable)) return mods;
+    const size = (m) => (m.op === "Add" || m.op === "Subtract" ? Math.abs(m.value) : Math.abs(1 - (m.op === "Divide" ? (m.value ? 1 / m.value : 1) : m.value)));
+    if (mods.some((m) => m.selectMax)) return [mods.reduce((a, m) => (size(m) >= size(a) - 1e-8 ? m : a))];
+    return [mods[mods.length - 1]];
+  }
+  /* the whole stack over several source groups (Talent, Adornment, Relic...): groups = [{mods: [{op, value, stackable,
+     selectMax}], adornment}]. Additive values sum over all groups (chance class folds positive values); each group's
+     multiplicative factor = (1 + excess of factors >= 1) x product of factors < 1, and the groups multiply. */
+  function stackGroups(attr, groups) {
     const cls = attr.stackClass || "standard";
-    let sum = attr.base || 0, P = 1, excess = 0, prodLow = 1;
-    for (const m of mods) {
-      if (m.op === "Add" || m.op === "Subtract") {
+    let sum = attr.base || 0, P = 1, M = 1;
+    for (const g of groups) {
+      const add = pick(g.mods.filter((m) => m.op === "Add" || m.op === "Subtract"));
+      const mul = pick(g.mods.filter((m) => m.op === "Multiply" || m.op === "Divide"));
+      for (const m of add) {
         const v = m.op === "Add" ? m.value : -m.value;
-        if (cls === "chance" && v > 0) P *= Math.max(0, 1 - (adornment ? softCap(v) : v));
+        if (cls === "chance" && v > 0) P *= Math.max(0, 1 - (g.adornment ? softCap(v) : v));
         else sum += v;
-      } else if (m.op === "Multiply" || m.op === "Divide") {
+      }
+      let excess = 0, prodLow = 1;
+      for (const m of mul) {
         let f = m.op === "Multiply" ? Math.max(m.value, 0) : (m.value ? 1 / m.value : 1);
         if (!isFinite(f) || f <= 0) continue;
-        if (cls === "reduction" && adornment) {
+        if (cls === "reduction" && g.adornment) {
           const r = 1 - f;
           if (r > 0) f = 1 - softCap(r);
         }
         if (f >= 1) excess += f - 1; else prodLow *= f;
       }
+      M *= (1 + excess) * prodLow;
     }
     if (P !== 1) sum = Math.min(1 - (1 - sum) * P, 0.99999994);
-    const factor = (1 + excess) * prodLow;
-    let value = sum * factor;
+    let value = sum * M;
     if (attr.max != null) value = Math.min(value, attr.max);
     if (attr.min != null) value = Math.max(value, attr.min);
-    return { value, additive: sum, factor };
+    return { value, additive: sum, factor: M };
   }
 
   // 03_shop.md "Shop attraction and display cabinets": unit attraction = round(12 ln(1 + value/100)) (ln likely)
@@ -361,7 +379,7 @@
     return { bonus, next: bonus < r.cap && k < t.length ? t[k] : null };
   }
 
-  const api = { breakEven, relicSale, reserveBonus, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, itemPrice, gem, breakEvenKeep };
+  const api = { breakEven, relicSale, reserveBonus, commissionMean, jewelryValue, jewelShare, dues, duesSchedule, startMoney, dayNet, canLight, pointsSpent, unlight, validLit, talentTotals, scaleEffect, scaleAdornment, delta, softCap, stack, stackGroups, pick, allure, curve, rank, roughValue, pieceRough, expTrade, scaledBound, rangeAvg, levelKey, stoneOf, buyMult, itemPrice, gem, breakEvenKeep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ALF = api;
 })(typeof window !== "undefined" ? window : globalThis);
