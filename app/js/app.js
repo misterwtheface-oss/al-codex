@@ -1820,7 +1820,7 @@
           h += `<div class="stone"><div class="stn">${pieceTag(p)}</div><div class="small dim">${valTxt(p)}</div>${effTxt(p)}`
             + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${pid}">Sell</button><button class="btn" data-pact="show" data-pid="${pid}">Display</button>${freeSlots(p).length ? `<button class="btn" data-pact="wear" data-pid="${pid}">Wear</button>` : ""}<button class="btn" data-pact="cut" data-pid="${pid}">Edit cut</button><button class="btn" data-pact="del" data-pid="${pid}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (p.state === "stock") {
-          h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label></div>`
+          h += `<div class="stone"><div class="stn" data-ph="${pid}">${pieceTag(p)}</div><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label></div>`
             + `<div class="ctl"><label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0"${maxW(s, p) < Infinity ? ` max="${maxW(s, p)}"` : ""} step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label>`
             + `<label>Breakage %<input type="number" inputmode="decimal" min="0" max="100" step="0.5" value="${esc(p.dmg || 0)}" data-pf="dmg" data-pid="${esc(p.id)}"></label>`
             // breakage sits beside the weight; a gem's quality shares the next row with the Quickened toggle (the game rolls
@@ -1831,7 +1831,7 @@
             + `<div class="small dim" data-pv="${esc(p.id)}">${valTxt(p)}</div>` + (limTxt(s, p) ? `<div class="small">${limTxt(s, p)}</div>` : "")
             + `<div class="ctl acts"><button class="btn" data-pact="sell" data-pid="${esc(p.id)}">Sell</button>${canCut(p) ? `<button class="btn" data-pact="cut" data-pid="${pid}">Cut</button>` : ""}<button class="btn" data-pact="show" data-pid="${esc(p.id)}">Display</button>${canCut(p) ? `</div><div class="ctl acts">` : ""}<button class="btn" data-pact="broken" data-pid="${esc(p.id)}">Mark broken</button><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
         } else if (p.state === "scrap") {
-          h += `<div class="stone"><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label>`
+          h += `<div class="stone"><div class="stn" data-ph="${pid}">${pieceTag(p)}</div><div class="ctl"><label>Mineral<select data-pf="mineral" data-pid="${esc(p.id)}">${mOpts(s, p.mineral, p)}</select></label>`
             + `<label style="flex-basis:140px">Weight (g)<input type="number" inputmode="decimal" min="0" step="1" value="${esc(p.weight)}" data-pf="weight" data-pid="${esc(p.id)}"></label></div>`
             + `<div class="small"><span class="bad">Cullet, worth 0</span> · this stone was the bait copy</div>`
             + `<div class="ctl acts"><button class="btn" data-pact="del" data-pid="${esc(p.id)}">${layer.arm === p.id ? "Confirm" : "Delete"}</button></div></div>`;
@@ -1873,7 +1873,7 @@
     layer.bind = (el) => {
       const s = stoneOfLed(id);
       if (!s) return;
-      const refresh = (p) => { const v = $(`[data-pv="${CSS.escape(p.id)}"]`, el); if (v) v.innerHTML = valTxt(p); $("#be-out", el).innerHTML = beTxt(s); };
+      const refresh = (p) => { const v = $(`[data-pv="${CSS.escape(p.id)}"]`, el), hd = $(`[data-ph="${CSS.escape(p.id)}"]`, el); if (v) v.innerHTML = valTxt(p); if (hd) hd.innerHTML = pieceTag(p); $("#be-out", el).innerHTML = beTxt(s); };
       el.addEventListener("input", (e) => {
         const t = e.target, p = t.dataset.pid && pieceOf(s, t.dataset.pid);
         if (!p || t.dataset.df2 || t.dataset.wf || t.tagName === "SELECT" || t.type === "checkbox") return;
