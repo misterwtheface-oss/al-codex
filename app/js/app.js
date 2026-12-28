@@ -557,8 +557,8 @@
         const at = 1 + e.gems.filter((x) => reachGain(e, x, L9) > reachGain(e, g, L9)).length;
         return `<div class="small ok">Lower base (#${base}), cuts ${cap} g: #${at} of ${e.gems.length} cuttable</div>`;
       };
-      /* reach (D-095): [cuttable g, value, largest g, value as if a compact crystal, form]; a geode wall keeps ~20% of a
-         chunk where a compact crystal keeps ~50% (user-observed retention, extract build_codex.py KEEP_*) */
+      /* reach (D-095): [cuttable g, value, largest g, value as if a compact crystal, form]; kept weight per
+         growth form and cut measured on generated stones (D-096, extract build_cutyield.py -> build_codex.py reach_at) */
       const gcell = (v, w, wall) => `${fmtEff(e.op, v)}<div class="small dim">${w} g${wall ? "<br>geode wall" : ""}</div>`;
       return `<div class="win"><div class="title">Gems ranked by cuttable strength</div><table class="kv"><tr><th>Gem</th><th class="n">Base</th><th class="n">Max size</th><th class="n">Cuttable</th><th class="n">From</th></tr>`
         + gs.map((g) => { const r = reachOf(g); return `<tr class="${r ? "" : "dim"}"><td>${mlink(g.id)}${g.beneficial ? "" : ` <span class="bad small">drawback</span>`}${capNote(g)}${bar(Math.max(0, reachGain(e, g)), gmax)}</td><td class="n">${fmtEff(e.op, g.value)}</td><td class="n">${r ? gcell(r[3], r[2]) : "–"}</td><td class="n">${r ? gcell(r[1], r[0], r[4] === "wall") : "–"}</td><td class="n">${licBadge(g.firstLicence)}</td></tr>`; }).join("")
