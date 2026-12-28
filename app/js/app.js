@@ -1164,7 +1164,7 @@
   // quality leads the name ("Crude Rutile 17 g"); minerals without quality tiers show the mineral alone
   const gemName = (p) => (p.quick ? "Quickened " : "") + (qualTxt(p) && p.state !== "scrap" ? qualTxt(p) + " " : "") + mname(p.mineral);
   // D-086: breakage after the weight tells same-size pieces apart (none shown at 0 %)
-  const pieceName = (p) => `${gemName(p)}${num(p.weight) || p.state !== "scrap" ? ` ${n0(num(p.weight))} g` : ""}${num(p.dmg) && p.state !== "scrap" ? ` · ${trim(Math.min(100, num(p.dmg)), 1)}% breakage` : ""}`;
+  const pieceName = (p) => `${gemName(p)}${num(p.weight) || p.state !== "scrap" ? ` ${n0(num(p.weight))} g` : ""}${num(p.dmg) && p.state !== "scrap" ? ` · ${trim(Math.min(100, num(p.dmg)), 1)}%` : ""}`;
   const pieceTag = (p) => (MIN[p.mineral] ? gi(MIN[p.mineral], "in") : "") + esc(pieceName(p));
 
   /* calendar (LED-12): one fold per game day holding everything logged on it; money shown is actual, never projected */
