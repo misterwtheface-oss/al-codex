@@ -255,8 +255,10 @@ input[type=checkbox]:focus-visible { outline: 1px solid var(--al-copper); outlin
 /* trends (LED-35): hairline grid one shade off the window, tick text in the header ink, tooltips as a small window */
 .chart { position: relative; margin: 4px 0 16px; }
 .ctitle { font-size: 13px; color: var(--al-stat); margin: 0 0 4px; }
-.cscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.cv { display: block; touch-action: pan-x; }
+.cscroll { display: flex; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.cv { display: block; flex: none; touch-action: pan-x; }
+.cyax { position: sticky; left: 0; z-index: 1; flex: none; margin-right: -46px; background: #070707; } /* width = charts.js PAD.l */
+.cyax text { font: 11px var(--al-font); fill: var(--al-head); font-variant-numeric: tabular-nums; text-anchor: end; }
 .cv .cg { stroke: rgba(181, 150, 123, .16); stroke-width: 1; shape-rendering: crispEdges; }
 .cv .cg.z { stroke: rgba(181, 150, 123, .45); }
 .cv text { font: 11px var(--al-font); fill: var(--al-head); font-variant-numeric: tabular-nums; }

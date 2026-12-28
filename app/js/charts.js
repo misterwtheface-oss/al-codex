@@ -1,5 +1,5 @@
 /* Lapidary Codex charts (LED-35): plain SVG / HTML strings for the ledger's trends, no library. Drawn at the box's
-   measured pixel width so text never scales; a box narrower than the bars needs scrolls sideways.
+   measured pixel width so text never scales; a box narrower than the bars needs scrolls sideways, the y axis pinned.
    Palette: the dataviz skill's dark categorical steps in their validated order, checked against the page (#0b0b0a):
    8 slots, worst adjacent CVD dE 8.4, normal-vision dE 19.3, all >= 3:1. Profit / loss = the blue <-> red pair. */
 (function (root) {
@@ -21,14 +21,14 @@
     if (t[t.length - 1] < hi) t.push(t[t.length - 1] + step);
     return t;
   }
-  // the plot frame: x step per index, y scale, hairline grid with tick labels, sparse x labels
+  // the plot frame: x step per index, y scale, hairline grid (g) and its tick labels (ya, drawn in the pinned axis strip)
   function frame(n, width, lo, hi) {
     const step = Math.max(STEP_MIN, (width - PAD.l - PAD.r) / Math.max(1, n)), W = Math.max(width, PAD.l + PAD.r + step * n);
     const T = ticks(lo, hi), y0 = T[0], y1 = T[T.length - 1], ph = H - PAD.t - PAD.b;
     const y = (v) => PAD.t + ph - ((v - y0) / (y1 - y0)) * ph;
-    let g = "";
-    for (const t of T) g += `<line class="cg${t === 0 ? " z" : ""}" x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(t)}" y2="${y(t)}"/><text class="cy" x="${PAD.l - 6}" y="${y(t) + 4}">${short(t)}</text>`;
-    return { step, W, y, g, x: (i) => PAD.l + i * step };
+    let g = "", ya = "";
+    for (const t of T) { g += `<line class="cg${t === 0 ? " z" : ""}" x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(t)}" y2="${y(t)}"/>`; ya += `<text class="cy" x="${PAD.l - 6}" y="${y(t) + 4}">${short(t)}</text>`; }
+    return { step, W, y, g, ya, x: (i) => PAD.l + i * step };
   }
   function xLabels(F, labels) {
     const k = Math.ceil(30 / F.step);
@@ -44,7 +44,10 @@
     return `<path d="${d}" fill="${fill}"/>`;
   }
   const hits = (F, n) => Array.from({ length: n }, (_, i) => `<rect class="hit" data-i="${i}" x="${F.x(i)}" y="0" width="${F.step}" height="${H}"/>`).join("");
-  const svg = (F, body, label) => `<svg class="cv" width="${F.W}" height="${H}" viewBox="0 0 ${F.W} ${H}" role="img" aria-label="${esc(label || "")}">${F.g}${body}</svg>`;
+  /* y axis = its own strip, sticky at the scroll box's left edge so the readings stay in view while the plot scrolls
+     under it; the plot svg keeps the PAD.l gap and slides back under the strip (margin-left -PAD.l, CSS .cyax) */
+  const svg = (F, body, label) => `<svg class="cyax" width="${PAD.l}" height="${H}" viewBox="0 0 ${PAD.l} ${H}" aria-hidden="true">${F.ya}</svg>`
+    + `<svg class="cv" width="${F.W}" height="${H}" viewBox="0 0 ${F.W} ${H}" role="img" aria-label="${esc(label || "")}">${F.g}${body}</svg>`;
 
   /* bars: labels[i]; series [{color, values[]}] stacked (positives up, negatives down, 2 px gap between segments);
      signed = one series coloured by its sign (profit blue, loss red) */

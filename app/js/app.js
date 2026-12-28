@@ -1502,7 +1502,7 @@
         if (!c) continue;
         sc.innerHTML = CH[c.kind](c.o, sc.clientWidth);
         if (!layer.scrolled) sc.scrollLeft = sc.scrollWidth; // newest days in view on first open
-        const svgEl = $("svg", sc), xh = $(".xh", sc), xd = $(".xd", sc);
+        const svgEl = $("svg.cv", sc), xh = $(".xh", sc), xd = $(".xd", sc);
         const show = (e) => {
           const r = e.target.closest && e.target.closest(".hit");
           if (!r) return;
