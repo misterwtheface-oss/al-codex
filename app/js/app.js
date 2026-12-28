@@ -991,7 +991,9 @@
   }
   const lastDay = () => Math.max(1, ...st.led.stones.map((s) => s.day), ...allPieces().filter((x) => x.p.sale).map((x) => x.p.sale.day), ...allRelics().filter((x) => x.r.sale).map((x) => x.r.sale.day),
     ...["jewels", "income", "costs", "licences", "reserve"].flatMap((k) => st.led[k].map((x) => x.day)));
-  const BUYERS = [...D.selling.customers.map((c) => [c.id, c.name]), ["Ore", "Ore buyer"], ["Other", "Other buyer"]];
+  // the Auction takes cut gems and jewellery only (D-093), so a rough sale leaves it out
+  const BUYERS = [...D.selling.customers.map((c) => [c.id, c.name]), ["Auction", "Auction"], ["Ore", "Ore buyer"], ["Other", "Other buyer"]];
+  const buyersFor = (form) => (form === "raw" ? BUYERS.filter((b) => b[0] !== "Auction") : BUYERS);
   // default buyer per sale form: rough to the Collector, cut (and jewellery) to the Satin-White Lady; old "Commission" records map onto these
   const custId = (name) => (D.selling.customers.find((c) => c.name === name) || BUYERS[0]).id;
   const DEF_BUYER = { raw: custId("Collector"), cut: custId("Satin-White Lady") };
@@ -1440,7 +1442,7 @@
   // sale channels in the palette's fixed order (a channel keeps its colour when others are empty)
   const CHANNELS = [["comRough", "Commission · rough"], ["comCut", "Commission · cut"], ["ore", "Ore buyer"], ["other", "Other buyer · relics"],
     ["jewel", "Jewellery"], ["auction", "Auction"], ["event", "Scripted event"], ["inc", "Other income"]];
-  const saleChannel = (sale) => (sale.buyer === "Ore" ? "ore" : sale.buyer === "Other" ? "other" : sale.form === "cut" ? "comCut" : "comRough");
+  const saleChannel = (sale) => (sale.buyer === "Ore" ? "ore" : sale.buyer === "Other" ? "other" : sale.buyer === "Auction" ? "auction" : sale.form === "cut" ? "comCut" : "comRough");
   const sellerOf = (s) => (s.start || s.gift ? "free" : s.seller || (LINE[s.line] ? LINE[s.line].s.id : "?"));
   const sellerName = (k) => (k === "free" ? "Free stones" : SELL[k] ? SELL[k].name : "Unknown seller");
   function stoneMoney(s, cr, proj) {
@@ -1937,7 +1939,7 @@
       : `<p class="small">Expected: rough ${n0(e.raw)}${e.com ? ` · commission ~${n0(e.com)}` : ""}${f.form === "cut" && e.cut ? ` · cut ${n0(e.cut)}` : ""}</p>`
       + `<div class="ctl"><label>Sold<select data-sf="form">${opt([["raw", "Rough"], ["cut", "Cut"]], f.form)}</select></label>`
       + (f.form === "cut" ? `<label>Cut<select data-sf="cut">${opt(C.cuts.map((c) => [c.id, c.name]), f.cut)}</select></label>` : "") + `</div>`)
-      + `<div class="ctl"><label>Sold to<select data-sf="buyer">${opt(BUYERS, f.buyer)}</select></label></div>`
+      + `<div class="ctl"><label>Sold to<select data-sf="buyer">${opt(buyersFor(f.form), f.buyer)}</select></label></div>`
       + `<div class="ctl"><label>Day<input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.day)}" data-sf="day"></label><label>Price<input type="number" inputmode="numeric" min="0" step="1" value="${esc(f.price)}" data-sf="price" id="sf-price"></label></div>`
       + `<div class="ctl"><button class="btn" data-sact="save">${p.sale ? "Save" : "Log"}</button>${p.sale ? `<button class="btn" data-sact="undo">Undo</button>` : ""}</div>`;
     layer.bind = (el) => {
@@ -1946,7 +1948,7 @@
       el.addEventListener("change", (ev) => {
         const k = ev.target.dataset.sf;
         if (!k || ev.target.tagName !== "SELECT") return;
-        if (k === "form" && f.buyer === DEF_BUYER[f.form]) f.buyer = DEF_BUYER[ev.target.value];   // the default buyer follows the form until picked by hand
+        if (k === "form" && (f.buyer === DEF_BUYER[f.form] || (ev.target.value === "raw" && f.buyer === "Auction"))) f.buyer = DEF_BUYER[ev.target.value];   // the default buyer follows the form until picked by hand
         f[k] = ev.target.value; drawOv(true);
       });
       el.addEventListener("click", (ev) => {
