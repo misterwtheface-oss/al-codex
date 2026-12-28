@@ -3,7 +3,7 @@
    safe because index.html and data.js name each file by ?v=<content hash>. After the first visit the page asks
    for precache-list.json (every asset URL the app can show), so the whole codex works offline.
    BUILD is stamped by tools/app/stamp_cache.py; a new BUILD drops the old shell cache on activate. */
-const BUILD = "e4526df7";
+const BUILD = "06718903";
 const SHELL = `alc-shell-${BUILD}`;
 const ASSETS = "alc-assets"; // art survives code deploys; its URLs carry their own hash
 const KEEP = new Set([SHELL, ASSETS]);
