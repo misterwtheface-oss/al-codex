@@ -43,6 +43,7 @@
   delete st.buyMode; delete st.buyMineral; // By mineral dropped (REV-6)
   if (!Array.isArray(st.slots) || st.slots.length !== D.slots.length) st.slots = blankSlots();
   st.fc = Object.assign({ mineral: "", weight: 60, damage: 5, quality: "Fine", purity: 100, quick: 0, cut: REF.cut, score: 90, keep: 50 }, st.fc);
+  st.sf = Object.assign({ mineral: "", quality: "" }, st.sf); // sale picker filters (LED-56)
   if (!st.led || !Array.isArray(st.led.stones) || !Array.isArray(st.led.jewels)) st.led = { v: 1, stones: [], jewels: [] };
   for (const k of ["income", "costs", "dues", "licences", "reserve"]) if (!Array.isArray(st.led[k])) st.led[k] = [];
   st.led.dues = []; // LED-13 dropped (D-042): dues are predicted from the licence upgrades (LED-15), never logged
@@ -1533,19 +1534,36 @@
     return layer;
   }
 
-  /* pick the piece a sale is for (LED-3): every piece in stock, newest stone first; or gems sold as one jewellery piece */
+  /* pick the piece a sale is for (LED-3): every piece in stock, newest stone first; or gems sold as one jewellery piece.
+     LED-56: mineral and quality drop-downs narrow the list; each lists only what is in stock, a quality matches only gems
+     with quality tiers */
   function pickSaleLayer(day) {
     const stock = allPieces().filter((x) => x.p.state === "stock").sort((a, b) => b.s.day - a.s.day);
-    return { title: `Log a sale · day ${day}`, render: () => (stock.length
-      ? `<p><button class="btn" data-pick="jewel">Make jewellery</button></p><ul class="rows">${stock.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, pieceTag(p), `<div class="sub">${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(e.raw)}<div class="small dim">${e.com ? `commission ~${n0(e.com)}` : "rough"}</div>`); }).join("")}</ul>`
-      : `<p class="dim">Nothing in stock.</p>`),
-    bind: (el) => el.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-pick]");
-      if (!b) return;
-      const [sid, pid] = b.dataset.pick.split("|");
-      stack[stack.length - 1] = sid === "jewel" ? jewelLayer(null, day) : sellLayer(sid, pid, day);
-      drawOv();
-    }) };
+    const f = st.sf, mins = [...new Set(stock.map((x) => x.p.mineral))].sort((a, b) => mname(a).localeCompare(mname(b)));
+    const quals = C.qualities.filter((q) => stock.some((x) => qualTxt(x.p) && x.p.quality === q.id));
+    const render = () => {
+      if (!stock.length) return `<p class="dim">Nothing in stock.</p>`;
+      if (!mins.includes(f.mineral)) f.mineral = "";
+      if (!quals.some((q) => q.id === f.quality)) f.quality = "";
+      const shown = stock.filter(({ p }) => (!f.mineral || p.mineral === f.mineral) && (!f.quality || (qualTxt(p) && p.quality === f.quality)));
+      return `<p><button class="btn" data-pick="jewel">Make jewellery</button></p>`
+        + (mins.length > 1 || quals.length > 1 ? `<div class="ctl">${mins.length > 1 ? `<label>Mineral<select data-sf="mineral">${opt([["", "All minerals"]].concat(mins.map((id) => [id, mname(id)])), f.mineral)}</select></label>` : ""}`
+          + `${quals.length > 1 ? `<label>Quality<select data-sf="quality">${opt([["", "All qualities"]].concat(quals.map((q) => [q.id, q.name])), f.quality)}</select></label>` : ""}</div>` : "")
+        + (shown.length
+          ? `<ul class="rows">${shown.map(({ s, p }) => { const e = pieceExp(p); return row(`data-pick="${esc(s.id)}|${esc(p.id)}"`, pieceTag(p), `<div class="sub">${esc(stoneName(s))}, day ${s.day}</div>`, `${n0(e.raw)}<div class="small dim">${e.com ? `commission ~${n0(e.com)}` : "rough"}</div>`); }).join("")}</ul>`
+          : `<p class="dim">No piece in stock matches.</p>`);
+    };
+    return { title: `Log a sale · day ${day}`, render,
+      bind: (el) => {
+        el.addEventListener("change", (e) => { const k = e.target.dataset.sf; if (k) { f[k] = e.target.value; persist(); drawOv(true); } });
+        el.addEventListener("click", (e) => {
+          const b = e.target.closest("[data-pick]");
+          if (!b) return;
+          const [sid, pid] = b.dataset.pick.split("|");
+          stack[stack.length - 1] = sid === "jewel" ? jewelLayer(null, day) : sellLayer(sid, pid, day);
+          drawOv();
+        });
+      } };
   }
   // a licence upgrade (LED-14, LED-15): its fee is billed from the cycle after the next bill
   function licLayer(id, day) {
